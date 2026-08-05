@@ -1,0 +1,91 @@
+# Contributing to ScribeAId
+
+Thanks for considering a contribution. This document covers the development workflow and, most
+importantly, the rules for handling clinical data.
+
+## 🚨 Clinical data: the one rule that matters
+
+ScribeAId processes audio recordings of medical consultations and the reports generated from them.
+Under GDPR these are health data (Article 9) — a special category with strict handling
+requirements. **This repository must never contain real patient data**, including:
+
+- audio or video recordings of actual consultations
+- real or pseudonymised clinical reports, discharge letters, or EHR exports
+- application databases (`local_db/`, `*.db`, `*.sqlite`) produced by real usage
+- transcripts derived from any of the above
+- patient names, fiscal codes, or hospital record identifiers
+
+Pseudonymisation is **not** sufficient. Hashed patient identifiers and redacted documents remain
+personal data, and free-text clinical narrative is notoriously re-identifiable.
+
+The `.gitignore` blocks the common cases, but it is a safety net, not a control. Before every
+commit, check what you are staging:
+
+```bash
+git status
+git diff --cached --stat
+```
+
+If you need test data, write synthetic fixtures. The existing ones show the pattern: scripted
+audio in `app/web/tests/assets/`, and the canonical Italian placeholder identities
+(`RSSMRA85M01H501U` — Mario Rossi) in `app/web/tests/api/`.
+
+**If real data does get committed, do not just delete it in a follow-up commit** — it stays in the
+history. Report it privately via [SECURITY.md](SECURITY.md) so the history can be rewritten and any
+exposure assessed.
+
+## Getting set up
+
+```bash
+git clone git@github.com:ReportAId/scribeaid-oss.git
+cd scribeaid-oss
+cp .env.example .env     # add your OPENAI_API_KEY
+make install
+make dev
+```
+
+`make help` lists every available target.
+
+## Development workflow
+
+1. Branch off `main`: `git checkout -b feat/short-description`
+2. Make your change, with tests where behaviour changes
+3. Run the checks locally:
+   ```bash
+   make lint
+   make typecheck
+   make test
+   ```
+4. Open a pull request against `main` and fill in the template
+
+Keep pull requests focused — one concern per PR reviews far faster than a mixed bag.
+
+## Code style
+
+Formatting is automated; run `make format` rather than hand-aligning. TypeScript is checked with
+`tsc --noEmit` and linted with ESLint. Match the conventions of the file you are editing: naming,
+comment density, and error-handling idiom should look consistent with the code around them.
+
+Architecture note: the web and desktop builds share the frontend, and platform-specific behaviour
+lives behind the service classes in `app/shared/`. If you are adding a capability that differs
+between browser and Electron, extend those services rather than branching on the platform in
+component code.
+
+## Commit messages
+
+We use [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+feat(web): add pause control to the recorder
+fix(backend): handle empty transcription chunks
+docs: clarify the backend env vars
+```
+
+## Reporting bugs
+
+Open an issue using the bug report template. Include the version, platform, and reproduction
+steps — and **redact any clinical content** from logs and screenshots before attaching them.
+
+## Security issues
+
+Do not open a public issue. See [SECURITY.md](SECURITY.md).

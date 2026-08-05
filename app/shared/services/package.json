@@ -1,0 +1,38 @@
+{
+  "name": "shared-services",
+  "version": "0.0.0",
+  "description": "",
+  "main": "./dist/node/index.js",
+  "module": "./dist/node/index.mjs",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": {
+        "node": "./dist/node/index.mjs",
+        "default": "./dist/browser/index.mjs"
+      },
+      "require": {
+        "node": "./dist/node/index.js",
+        "default": "./dist/browser/index.global.js"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsup && pnpm types",
+    "types": "tsc --emitDeclarationOnly --declaration --outDir dist"
+  },
+  "keywords": [],
+  "author": "Lorenzo Rivosecchi",
+  "license": "MIT",
+  "packageManager": "pnpm@10.15.0",
+  "dependencies": {
+    "shared-utils": "workspace:../utils"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "shared-config": "workspace:../config",
+    "shared-types": "workspace:../types"
+  }
+}

@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Guard against clinical data being committed
+  # ---------------------------------------------------------------------------
+  data-guard:
+    name: Clinical data guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reject patient data and databases
+        run: |
+          set -euo pipefail
+          # Anything matching these must never be tracked. Synthetic test fixtures
+          # live under tests/assets and are allow-listed.
+          offenders=$(git ls-files \
+            | grep -viE '(^|/)(tests?|fixtures)/(assets/)?' \
+            | grep -iE '\.(wav|mp3|m4a|aac|flac|db|sqlite|sqlite3)$|hsrr.*\.csv$|(^|/)local_db/' \
+            || true)
+          if [ -n "$offenders" ]; then
+            echo "::error::Files that may contain clinical data are tracked:"
+            echo "$offenders"
+            exit 1
+          fi
+          echo "No clinical data found in tracked files."
+
+      - name: Scan for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  # Frontend workspace
+  # ---------------------------------------------------------------------------
+  app:
+    name: App (lint, typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # web and desktop consume the shared packages through their emitted .d.ts,
+      # so these must be built before typecheck and build. Same order as the Dockerfile.
+      - run: pnpm build:shared
+
+      - run: pnpm -r lint
+
+      - run: pnpm -r typecheck
+
+      - run: pnpm --filter web build
+
+      - name: Check formatting
+        run: pnpm format:check
+
+  # ---------------------------------------------------------------------------
+  # Backend
+  # ---------------------------------------------------------------------------
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - run: uv sync --locked
+
+      - run: uv run pytest -v

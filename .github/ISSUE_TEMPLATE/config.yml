@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security or patient-data exposure
+    url: https://github.com/ReportAId/scribeaid-oss/security/advisories/new
+    about: Report vulnerabilities and any exposure of clinical data privately — never as a public issue.
+  - name: Question or idea
+    url: https://github.com/ReportAId/scribeaid-oss/discussions
+    about: Ask questions and discuss direction here rather than in the issue tracker.

@@ -1,0 +1,35 @@
+{
+  "name": "shared-browser",
+  "version": "0.0.0",
+  "description": "",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": {
+        "default": "./dist/browser/index.mjs"
+      },
+      "require": {
+        "default": "./dist/browser/index.global.js"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsup && pnpm types",
+    "types": "tsc --emitDeclarationOnly --declaration --outDir dist"
+  },
+  "keywords": [],
+  "author": "Lorenzo Rivosecchi",
+  "license": "MIT",
+  "packageManager": "pnpm@10.15.0",
+  "devDependencies": {
+    "shared-config": "workspace:../config",
+    "shared-types": "workspace:../types",
+    "tsup": "^8.5.0"
+  },
+  "dependencies": {
+    "zod": "^4.1.11",
+    "shared-services": "workspace:../services"
+  }
+}

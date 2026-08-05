@@ -1,0 +1,51 @@
+# ReportScribe Development Docker Compose
+# Simple setup for local development
+
+services:
+  # ============================================================================
+  # ReportScribe Web Application - Local Build (Standalone)
+  # ============================================================================
+  reportscribe-web:
+    image: ghcr.io/reportaid/reportscribe-web:latest
+    platform: linux/amd64
+    container_name: reportscribe-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - TZ=Europe/Rome
+      # Optional runtime configs (if supported by image)
+      - VITE_ENABLE_MOCKS=${VITE_ENABLE_MOCKS:-false}
+      - VITE_API_URL=${VITE_API_URL:-}
+      - VITE_BACKEND_URL=${VITE_BACKEND_URL:-}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================================================================
+  # Python Backend (Local Build)
+  # ============================================================================
+  reportscribe-backend:
+    image: ghcr.io/reportaid/reportscribe-backend:latest
+    platform: linux/amd64
+    container_name: reportscribe-backend
+    restart: unless-stopped
+    ports:
+      # Expose backend on 8099 to match frontend default
+      - "8099:8000"
+    environment:
+      - PYTHONPATH=/app
+      - TZ=Europe/Rome
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  default:
+    name: reportscribe-network

@@ -1,0 +1,23 @@
+{
+  "name": "scribeaid-app",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "pnpm build:shared && pnpm --filter web build",
+    "build:shared": "pnpm --filter shared-utils build && pnpm --filter shared-services build && pnpm --filter shared-browser build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "format:write": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.4.1",
+    "typescript": "^5.9.3",
+    "prettier": "^3.6.2"
+  },
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=10"
+  },
+  "packageManager": "pnpm@10.28.2"
+}

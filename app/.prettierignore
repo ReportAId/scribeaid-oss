@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/build
+**/resources
+**/assets
+**/.vite
+**/playwright-report
+**/pnpm-lock.yaml
