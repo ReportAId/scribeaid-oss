@@ -35,3 +35,9 @@ updates:
       - /asr
     schedule:
       interval: monthly
+    ignore:
+      # Base image majors are tracked by hand: Node ships odd-numbered releases
+      # that never become LTS, and the runtime line is pinned by `engines` and
+      # the CI matrix, not by whatever tag is newest.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

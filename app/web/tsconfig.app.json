@@ -26,8 +26,7 @@
     /* Referenced types */
     "types": ["shared-types"],
 
-    /* Path aliases */
-    "baseUrl": ".",
+    /* Path aliases, resolved relative to this file (TS 7 removed baseUrl) */
     "paths": {
       "@/*": ["./src/*"]
     }

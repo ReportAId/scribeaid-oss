@@ -12,7 +12,8 @@ export default defineConfig([
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
-      reactHooks.configs["recommended-latest"],
+      // v7 moved the flat configs under `flat`; the top-level ones are eslintrc format.
+      reactHooks.configs.flat["recommended-latest"],
       reactRefresh.configs.vite,
     ],
     languageOptions: {
@@ -29,6 +30,13 @@ export default defineConfig([
           caughtErrorsIgnorePattern: "^_",
         },
       ],
+      // New in eslint-plugin-react-hooks 7, and it has a real hit in
+      // VisitNotes: state is hydrated from an effect, with a nested setState
+      // inside another setState updater. Untangling that changes how notes and
+      // section open/close states initialise during a visit, so it wants
+      // testing against the running app rather than a drive-by rewrite.
+      // Warn until then instead of turning the rule off.
+      "react-hooks/set-state-in-effect": "warn",
     },
   },
   {
