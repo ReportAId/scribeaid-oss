@@ -76,6 +76,23 @@ jobs:
             type=sha,format=short
             type=raw,value=latest
 
+      # These are baked into the web bundle at build time, so an unset variable
+      # ships an image that fails at runtime with no obvious cause. Fail here instead.
+      - name: Check deployment variables are configured
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "${API_URL}" ]       || missing="$missing API_URL"
+          [ -n "${WEBSOCKET_URL}" ] || missing="$missing WEBSOCKET_URL"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository variables:$missing"
+            echo "Set them under Settings > Secrets and variables > Actions > Variables."
+            exit 1
+          fi
+        env:
+          API_URL: ${{ vars.API_URL }}
+          WEBSOCKET_URL: ${{ vars.WEBSOCKET_URL }}
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
@@ -88,8 +105,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_COMMIT=${{ github.sha }}
-            API_URL=https://scribe.reportaid.ai/api
-            WEBSOCKET_URL=wss://scribe.reportaid.ai/ws
+            API_URL=${{ vars.API_URL }}
+            WEBSOCKET_URL=${{ vars.WEBSOCKET_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
