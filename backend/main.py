@@ -187,6 +187,10 @@ def _default_report_sections() -> List[Dict[str, Any]]:
 
 
 _OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY")
+# Point report generation at a different OpenAI-compatible endpoint — e.g. an
+# EU-resident gateway — without touching the code. See "Data sovereignty" in the
+# README.
+_OPENAI_BASE_URL: Optional[str] = os.getenv("OPENAI_BASE_URL") or None
 _DEFAULT_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1")
 _REPORT_MODEL: str = os.getenv("OPENAI_REPORT_MODEL", "gpt-5")
 _TRANSCRIPTION_MODEL: str = os.getenv(
@@ -229,6 +233,8 @@ def _client() -> Optional[OpenAI]:
     global _OPENAI_API_KEY
     if not _OPENAI_API_KEY:
         return None
+    if _OPENAI_BASE_URL:
+        return OpenAI(api_key=_OPENAI_API_KEY, base_url=_OPENAI_BASE_URL)
     return OpenAI(api_key=_OPENAI_API_KEY)
 
 

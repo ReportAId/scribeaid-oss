@@ -112,10 +112,38 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `OPENAI_MODEL` | `gpt-4.1` | General-purpose model |
 | `OPENAI_REPORT_MODEL` | `gpt-5` | Report generation |
 | `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe` | Speech-to-text |
+| `OPENAI_BASE_URL` | unset | Send report generation to another OpenAI-compatible endpoint |
 | `TRANSCRIPTION_BASE_URL` | unset | Send speech-to-text elsewhere — see below |
 | `TRANSCRIPTION_API_KEY` | unset | Credentials for that server, if it wants any |
 | `API_URL` | `http://localhost:8099` | Backend URL used by the frontend |
 | `WEBSOCKET_URL` | `ws://localhost:8099` | Streaming transcription socket |
+
+### Data sovereignty
+
+Out of the box ScribeAId talks to the OpenAI API, which processes requests outside the EU. For a
+European deployment that is usually the first thing to change, since consultation audio and
+clinical narrative are health data.
+
+Two independent knobs, because the two halves have very different profiles:
+
+**Transcription** — the audio, and the harder problem. Either self-host it with the
+[`asr/`](asr/) service, in which case recordings never leave your infrastructure at all, or point
+`TRANSCRIPTION_BASE_URL` at an EU-resident endpoint. This works today with no code changes.
+
+**Report generation** — the transcript text. Set `OPENAI_BASE_URL` to an EU-resident
+OpenAI-compatible endpoint. Two common routes:
+
+- **Azure OpenAI Service** serves the same OpenAI models from EU regions under Microsoft's EU
+  Data Boundary commitments. Note that its API contract differs from OpenAI's — deployment names
+  in the path, an `api-version` parameter — so it needs either the SDK's `AzureOpenAI` client or a
+  gateway that presents an OpenAI-compatible surface.
+- **Claude via Amazon Bedrock or Google Vertex AI** in an EU region. Same caveat: a different
+  SDK, so reaching it through `OPENAI_BASE_URL` means putting a translating gateway in front.
+
+Whichever you pick, the provider is a processor under GDPR: you need a data processing agreement,
+a lawful basis for the transfer if any processing happens outside the EEA, and written
+confirmation that your data is excluded from model training. Regional hosting alone does not
+give you those.
 
 ### Running transcription locally
 
@@ -147,15 +175,14 @@ What this does and does not change:
 
 - **Both** transcription paths are covered — the `POST /audio/transcribe` upload and the
   `/ws/transcribe` streaming socket. Audio never reaches OpenAI.
-- **Report generation is unaffected.** It is configured separately and still calls
-  `OPENAI_API_KEY` with `OPENAI_REPORT_MODEL`. That is deliberate: the recording stays local while
-  the text step can use a stronger model. To keep everything in-house, point
-  `OPENAI_BASE_URL`-style configuration at a local LLM as well — that part is not implemented yet
-  and is a good first contribution.
+- **Report generation is unaffected.** It is configured separately, via `OPENAI_BASE_URL` and
+  `OPENAI_REPORT_MODEL`. That is deliberate: the recording stays local while the text step can use
+  a stronger model. Set both variables to move each half independently.
 - Per-minute cost accounting reports `0.0` for local transcription instead of inventing an
   OpenAI price.
 
-Leave `TRANSCRIPTION_BASE_URL` unset and everything goes to OpenAI exactly as before.
+Leave `TRANSCRIPTION_BASE_URL` unset and speech-to-text follows whatever `OPENAI_BASE_URL` points
+at; leave both unset and everything goes to OpenAI exactly as before.
 
 ## Deployment
 
