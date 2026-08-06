@@ -1,0 +1,16 @@
+# Review is requested automatically from the owners listed here.
+# Later rules win over earlier ones.
+
+*                       @tyrion @calippo
+
+# Anything that decides where clinical data can travel, or what the project
+# promises about it, wants a deliberate look rather than a quick approval.
+/backend/main.py        @tyrion @calippo
+/asr/                   @tyrion @calippo
+/docs/privacy.md        @tyrion @calippo
+/SECURITY.md            @tyrion @calippo
+/CONTRIBUTING.md        @tyrion @calippo
+
+# Supply chain and release path.
+/.github/workflows/     @tyrion @calippo
+/LICENSE                @tyrion @calippo
