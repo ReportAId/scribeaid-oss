@@ -81,6 +81,34 @@ fix(backend): handle empty transcription chunks
 docs: clarify the backend env vars
 ```
 
+## Using AI tools
+
+AI assistance is welcome here. Much of this codebase was written with it, so it would be odd to
+ask contributors not to. Use whatever tools help you: no disclosure required, no special label on
+your pull request, no separate review queue.
+
+Three conditions, none of them about the tool:
+
+**You are the author.** Whatever produced the diff, you are the one submitting it — you need to
+understand it, be able to explain why it works, and stand behind it in review. "That's what the
+model gave me" is not an answer to a review comment. If you cannot defend a change, do not open
+the pull request.
+
+**The bar does not move.** Tests, lint, typecheck and the conventions of the surrounding code
+apply exactly as they do to anything hand-written. Volume is not contribution: a large generated
+diff whose author cannot engage with the review will be closed.
+
+**Never put clinical data into an AI tool.** This is the one hard rule, and it is the reason this
+section exists. Pasting a real transcript, report, or recording into a chatbot or coding assistant
+discloses health data to a third party, whatever the tool's retention settings say. It is the same
+rule as the one [at the top of this document](#-clinical-data-the-one-rule-that-matters), applied
+to a channel that is easy to forget. Use the synthetic fixtures.
+
+On provenance: models can reproduce code they were trained on. If you recognise output as
+something you have seen in another project, check its licence before submitting it. The grant in
+[Licensing of contributions](#licensing-of-contributions) is something you make as the submitter,
+so it needs to be yours to make.
+
 ## Reporting bugs
 
 Open an issue using the bug report template. Include the version, platform, and reproduction
