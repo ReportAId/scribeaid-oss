@@ -23,16 +23,45 @@ graph LR
 
   Backend[Backend<br/>FastAPI]
   LLM[LLM provider]
+  ASR[asr/<br/>MedWhisper<br/>self-hosted]
 
   Web -->|audio stream| Backend
   Desktop -->|audio stream| Backend
   Backend -->|transcription| LLM
+  Backend -.->|transcription, self-hosted| ASR
   Backend -->|report generation| LLM
 ```
+
+Transcription goes to the LLM provider by default, or to a self-hosted
+[MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) instance when
+`TRANSCRIPTION_BASE_URL` is set — in which case the audio never leaves your infrastructure.
 
 The frontend is shared between the web and desktop builds. Platform-specific behaviour (audio
 capture, storage) is routed through service classes so the browser can use `MediaRecorder` and
 `localStorage` while the desktop build can override them with Node APIs.
+
+## MedWhisper: our open-source Italian clinical ASR model
+
+Speech-to-text does not have to run on a hosted API. We trained and released
+**[ReportAId/medwhisper-large-v3-ita](https://huggingface.co/ReportAId/medwhisper-large-v3-ita)**,
+an Italian speech recognition model fine-tuned for clinical language:
+
+| | |
+| --- | --- |
+| Base model | `openai/whisper-large-v3-turbo` (0.8B parameters) |
+| Word Error Rate | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction |
+| Throughput | 50–70% of input duration on CPU, so near real-time |
+| Licence | AGPL-3.0 (the weights; this repository's code is MIT) |
+| CTranslate2 build | [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2), ~2× faster via faster-whisper |
+
+Running it yourself keeps consultation audio — the most sensitive asset in the system — inside
+your own infrastructure. See [Running transcription locally](#running-transcription-locally).
+
+> [!NOTE]
+> The weights are AGPL-3.0 while this repository is MIT. The two are distributed separately and
+> the licences do not mix: pulling the model at runtime does not relicense your copy of ScribeAId.
+> If you redistribute the weights, or offer them as a network service, AGPL-3.0 terms apply to
+> them. Take your own advice on this before deploying commercially.
 
 ## Repository layout
 
@@ -42,6 +71,7 @@ capture, storage) is routed through service classes so the browser can use `Medi
 | `app/desktop` | Electron shell hosting the web app with Node API access |
 | `app/shared/*` | Types and service classes shared across platforms |
 | `backend` | FastAPI service: transcription and report generation |
+| `asr` | Optional self-hosted speech-to-text server for MedWhisper |
 | `docs` | Deployment, Docker, and privacy documentation |
 
 ## Requirements
@@ -50,7 +80,8 @@ capture, storage) is routed through service classes so the browser can use `Medi
 - [pnpm 10](https://pnpm.io/installation) — workspace management
 - [uv](https://docs.astral.sh/uv/) — Python dependency management
 - [Docker](https://www.docker.com/get-started) — production builds
-- An API key for an OpenAI-compatible provider
+- An API key for an OpenAI-compatible provider. Report generation always needs one; transcription
+  can instead run on your own hardware — see [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model)
 
 ## Quickstart
 
@@ -93,8 +124,50 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `OPENAI_MODEL` | `gpt-4.1` | General-purpose model |
 | `OPENAI_REPORT_MODEL` | `gpt-5` | Report generation |
 | `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe` | Speech-to-text |
+| `TRANSCRIPTION_BASE_URL` | unset | Send speech-to-text elsewhere — see below |
+| `TRANSCRIPTION_API_KEY` | unset | Credentials for that server, if it wants any |
 | `API_URL` | `http://localhost:8099` | Backend URL used by the frontend |
 | `WEBSOCKET_URL` | `ws://localhost:8099` | Streaming transcription socket |
+
+### Running transcription locally
+
+The [`asr/`](asr/) service in this repository hosts MedWhisper behind an OpenAI-compatible
+`POST /v1/audio/transcriptions` endpoint. The backend reaches speech-to-text through the OpenAI
+SDK, so redirecting it needs one environment variable and no code changes:
+
+```bash
+make dev-local
+```
+
+That runs the ASR service, the backend pointed at it, and the web app together. The first start
+downloads the model (~1.5 GB) and loads it into memory before serving.
+
+To wire it up by hand, or to use a different OpenAI-compatible server:
+
+```bash
+TRANSCRIPTION_BASE_URL=http://localhost:8000/v1
+OPENAI_TRANSCRIPTION_MODEL=ReportAId/medwhisper-large-v3-ita-ct2
+```
+
+With Docker, the service is behind an opt-in profile so the default stack stays light:
+
+```bash
+TRANSCRIPTION_BASE_URL=http://reportscribe-asr:8000/v1 docker compose --profile local-asr up -d
+```
+
+What this does and does not change:
+
+- **Both** transcription paths are covered — the `POST /audio/transcribe` upload and the
+  `/ws/transcribe` streaming socket. Audio never reaches OpenAI.
+- **Report generation is unaffected.** It is configured separately and still calls
+  `OPENAI_API_KEY` with `OPENAI_REPORT_MODEL`. That is deliberate: the recording stays local while
+  the text step can use a stronger model. To keep everything in-house, point
+  `OPENAI_BASE_URL`-style configuration at a local LLM as well — that part is not implemented yet
+  and is a good first contribution.
+- Per-minute cost accounting reports `0.0` for local transcription instead of inventing an
+  OpenAI price.
+
+Leave `TRANSCRIPTION_BASE_URL` unset and everything goes to OpenAI exactly as before.
 
 ## Deployment
 

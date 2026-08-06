@@ -40,11 +40,46 @@ services:
       - PYTHONPATH=/app
       - TZ=Europe/Rome
       - OPENAI_API_KEY=${OPENAI_API_KEY}
+      # Set to http://reportscribe-asr:8000/v1 to use the local service below
+      - TRANSCRIPTION_BASE_URL=${TRANSCRIPTION_BASE_URL:-}
+      - OPENAI_TRANSCRIPTION_MODEL=${OPENAI_TRANSCRIPTION_MODEL:-gpt-4o-transcribe}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/"]
       interval: 30s
       timeout: 10s
       retries: 3
+
+  # ============================================================================
+  # Self-hosted transcription (opt-in)
+  # ============================================================================
+  # Not started by default because it downloads ~1.5 GB of weights and wants
+  # real memory. Enable with:
+  #   TRANSCRIPTION_BASE_URL=http://reportscribe-asr:8000/v1 \
+  #   docker compose --profile local-asr up -d
+  reportscribe-asr:
+    image: ghcr.io/reportaid/scribeaid-asr:latest
+    profiles: ["local-asr"]
+    container_name: reportscribe-asr
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - TZ=Europe/Rome
+      - WHISPER_MODEL=${WHISPER_MODEL:-ReportAId/medwhisper-large-v3-ita-ct2}
+      - NUMBER_OF_MODELS=${NUMBER_OF_MODELS:-2}
+    volumes:
+      # Keep the downloaded weights across restarts
+      - asr-models:/home/app/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      # Generous: the first start downloads and loads the model
+      retries: 20
+      start_period: 300s
+
+volumes:
+  asr-models:
 
 networks:
   default:

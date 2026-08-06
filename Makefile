@@ -5,14 +5,16 @@
 
 BACKEND_PORT ?= 8099
 WEB_PORT     ?= 3001
+ASR_PORT     ?= 8000
 API_URL       ?= http://localhost:$(BACKEND_PORT)
 WEBSOCKET_URL ?= ws://localhost:$(BACKEND_PORT)
 
 IMAGE_REGISTRY ?= ghcr.io/reportaid
 VERSION        ?= latest
 
-.PHONY: help install build-shared dev dev-backend dev-web dev-desktop lint typecheck \
-        format test test-backend test-web build build-web build-backend up down logs clean
+.PHONY: help install build-shared dev dev-local dev-backend dev-backend-local dev-asr \
+        dev-web dev-desktop lint typecheck format test test-backend test-asr test-web \
+        build build-web build-backend build-asr up down logs clean
 
 help: ## Show this help
 	@echo "ScribeAId — available targets:"
@@ -26,6 +28,7 @@ help: ## Show this help
 install: ## Install all dependencies and build the shared packages
 	cd app && pnpm install && pnpm build:shared
 	cd backend && uv sync
+	cd asr && uv sync
 
 build-shared: ## Build the shared workspace packages (web/desktop depend on their .d.ts)
 	cd app && pnpm build:shared
@@ -33,11 +36,21 @@ build-shared: ## Build the shared workspace packages (web/desktop depend on thei
 # ---------------------------------------------------------------------------
 # Development
 # ---------------------------------------------------------------------------
-dev: ## Run backend and web app together
+dev: ## Run backend and web app together (transcription via OpenAI)
 	@$(MAKE) -j2 dev-backend dev-web
+
+dev-local: ## Run the full stack with self-hosted transcription
+	@$(MAKE) -j3 dev-asr dev-backend-local dev-web
 
 dev-backend: ## Run the FastAPI backend with reload
 	cd backend && uv run uvicorn main:app --host 0.0.0.0 --port $(BACKEND_PORT) --reload
+
+dev-backend-local: ## Run the backend with transcription pointed at the local ASR service
+	cd backend && TRANSCRIPTION_BASE_URL=http://localhost:$(ASR_PORT)/v1 \
+		uv run uvicorn main:app --host 0.0.0.0 --port $(BACKEND_PORT) --reload
+
+dev-asr: ## Run the self-hosted speech-to-text service (downloads the model on first start)
+	cd asr && uv run uvicorn main:app --host 0.0.0.0 --port $(ASR_PORT)
 
 dev-web: ## Run the web app dev server
 	cd app && pnpm --filter web dev
@@ -57,10 +70,13 @@ typecheck: ## Typecheck the pnpm workspace
 format: ## Format all sources with prettier
 	cd app && pnpm format:write
 
-test: test-backend test-web ## Run all test suites
+test: test-backend test-asr test-web ## Run all test suites
 
 test-backend: ## Run backend pytest suite
 	cd backend && uv run pytest
+
+test-asr: ## Run ASR service pytest suite (model is stubbed, no download)
+	cd asr && uv run pytest
 
 test-web: ## Run web Playwright suite (starts its own dev server)
 	cd app/web && pnpm exec playwright test
@@ -68,7 +84,10 @@ test-web: ## Run web Playwright suite (starts its own dev server)
 # ---------------------------------------------------------------------------
 # Docker
 # ---------------------------------------------------------------------------
-build: build-web build-backend ## Build all container images
+build: build-web build-backend build-asr ## Build all container images
+
+build-asr: ## Build the self-hosted transcription image
+	cd asr && docker build . --tag $(IMAGE_REGISTRY)/scribeaid-asr:$(VERSION)
 
 build-web: ## Build the web image
 	cd app && docker build . --target web \

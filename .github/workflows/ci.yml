@@ -105,3 +105,25 @@ jobs:
       - run: uv sync --locked
 
       - run: uv run pytest -v
+
+  # ---------------------------------------------------------------------------
+  # Self-hosted transcription service
+  # ---------------------------------------------------------------------------
+  asr:
+    name: ASR (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: asr
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: asr/uv.lock
+
+      - run: uv sync --locked
+
+      # The model is stubbed in these tests, so no weights are downloaded.
+      - run: uv run pytest -v

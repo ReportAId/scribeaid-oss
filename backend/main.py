@@ -195,6 +195,14 @@ _TRANSCRIPTION_MODEL: str = os.getenv(
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
 _REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT", "low")
 
+# Speech-to-text can be pointed at any server exposing an OpenAI-compatible
+# /v1/audio/transcriptions endpoint — for instance a local deployment of
+# ReportAId/medwhisper-large-v3-ita. This is deliberately separate from the
+# chat configuration above, so the audio can stay on your own infrastructure
+# while report generation still runs against a hosted LLM.
+_TRANSCRIPTION_BASE_URL: Optional[str] = os.getenv("TRANSCRIPTION_BASE_URL") or None
+_TRANSCRIPTION_API_KEY: Optional[str] = os.getenv("TRANSCRIPTION_API_KEY") or None
+
 # Prezzi OpenAI per token (per 1000 tokens)
 OPENAI_PRICING = {
     "gpt-4o-transcribe": 0.006,
@@ -224,6 +232,26 @@ def _client() -> Optional[OpenAI]:
     return OpenAI(api_key=_OPENAI_API_KEY)
 
 
+def _transcription_client() -> Optional[OpenAI]:
+    """Client used for speech-to-text only.
+
+    Falls back to the regular OpenAI client unless TRANSCRIPTION_BASE_URL points
+    somewhere else. Self-hosted servers generally ignore the API key, but the SDK
+    requires one to be set, hence the placeholder.
+    """
+    if not _TRANSCRIPTION_BASE_URL:
+        return _client()
+    return OpenAI(
+        api_key=_TRANSCRIPTION_API_KEY or _OPENAI_API_KEY or "local",
+        base_url=_TRANSCRIPTION_BASE_URL,
+    )
+
+
+def _transcription_is_local() -> bool:
+    """True when speech-to-text is served by something other than OpenAI."""
+    return bool(_TRANSCRIPTION_BASE_URL)
+
+
 def _calculate_text_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     """Calcola il costo di una chiamata basata sui token utilizzati"""
     if model not in OPENAI_PRICING:
@@ -242,6 +270,10 @@ def _calculate_text_cost(model: str, input_tokens: int, output_tokens: int) -> f
 
 def _calculate_transcription_cost(model: str, duration_seconds: float) -> float:
     """Calcola il costo di una trascrizione basata sulla durata in secondi"""
+    # A self-hosted model has no per-minute price; reporting the OpenAI fallback
+    # here would just invent a number.
+    if _transcription_is_local():
+        return 0.0
     duration_minutes = duration_seconds / 60
     pricing = OPENAI_PRICING.get(model)
     if isinstance(pricing, (int, float)):
@@ -620,7 +652,7 @@ async def transcribe_audio(
     file: UploadFile = File(...),
     language: str = Form("it"),
 ) -> Dict[str, Any]:
-    client = _client()
+    client = _transcription_client()
     if not client:
         return {"error": "Client OpenAI non inizializzato. Chiave API mancante."}
     try:
@@ -699,7 +731,7 @@ async def websocket_transcribe(websocket: WebSocket):
     await websocket.accept()
     print("✅ WebSocket connection accepted")
 
-    client = _client()
+    client = _transcription_client()
     if not client:
         print("❌ OpenAI client not initialized")
         await websocket.send_text(
