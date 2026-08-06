@@ -6,12 +6,6 @@ generates a structured medical report that the clinician reviews and edits befor
 It runs as a web application or as a desktop app, backed by a Python transcription and
 report-generation service.
 
-> [!IMPORTANT]
-> ScribeAId is **not a certified medical device**. It has no CE mark under EU MDR and must not be
-> used to make diagnostic or therapeutic decisions. Every generated report requires review and
-> approval by a qualified clinician. If you deploy it with real patient data you are the data
-> controller: see [docs/privacy.md](docs/privacy.md) before you start.
-
 ## How it works
 
 ```mermaid
@@ -56,12 +50,6 @@ an Italian speech recognition model fine-tuned for clinical language:
 
 Running it yourself keeps consultation audio — the most sensitive asset in the system — inside
 your own infrastructure. See [Running transcription locally](#running-transcription-locally).
-
-> [!NOTE]
-> The weights are AGPL-3.0 while this repository is MIT. The two are distributed separately and
-> the licences do not mix: pulling the model at runtime does not relicense your copy of ScribeAId.
-> If you redistribute the weights, or offer them as a network service, AGPL-3.0 terms apply to
-> them. Take your own advice on this before deploying commercially.
 
 ## Repository layout
 

@@ -8,8 +8,8 @@ endpoint. The ScribeAId backend reaches transcription through the OpenAI SDK, so
 `TRANSCRIPTION_BASE_URL` at this service is all the wiring required — no application changes.
 
 Default model: [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2),
-our Italian clinical ASR model (4.5% WER on a held-out clinical set). **The weights are AGPL-3.0**;
-this service's code is MIT. See the note in the root [README](../README.md#medwhisper-our-open-source-italian-clinical-asr-model).
+our Italian clinical ASR model (4.5% WER on a held-out clinical set). The weights are distributed
+under AGPL-3.0; this service's code is MIT.
 
 ## Running it
 
