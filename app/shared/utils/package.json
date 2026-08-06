@@ -28,8 +28,9 @@
   "license": "MIT",
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {
-    "shared-config": "workspace:../config",
-    "tsup": "^8.5.0"
+    "shared-config": "link:../config",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
     "codice-fiscale-js": "^2.3.23"
