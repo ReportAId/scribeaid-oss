@@ -89,3 +89,13 @@ steps — and **redact any clinical content** from logs and screenshots before a
 ## Security issues
 
 Do not open a public issue. See [SECURITY.md](SECURITY.md).
+
+## Licensing of contributions
+
+ScribeAId is [MIT licensed](LICENSE). By opening a pull request you confirm that you wrote the
+contribution or otherwise have the right to submit it, and you grant the maintainers a perpetual,
+irrevocable, sublicensable licence to use it — including the right to distribute it under
+different terms in future releases.
+
+There is no form to sign and no bot to click through. If your employer owns your work, get their
+sign-off before contributing.
