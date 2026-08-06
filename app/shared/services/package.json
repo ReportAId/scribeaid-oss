@@ -31,7 +31,7 @@
     "shared-utils": "workspace:../utils"
   },
   "devDependencies": {
-    "tsup": "^8.5.0",
+    "tsup": "^8.5.1",
     "shared-config": "workspace:../config",
     "shared-types": "workspace:../types"
   }

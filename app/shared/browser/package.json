@@ -26,7 +26,7 @@
   "devDependencies": {
     "shared-config": "workspace:../config",
     "shared-types": "workspace:../types",
-    "tsup": "^8.5.0"
+    "tsup": "^8.5.1"
   },
   "dependencies": {
     "zod": "^4.1.11",
