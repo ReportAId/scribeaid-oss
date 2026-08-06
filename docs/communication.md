@@ -6,9 +6,12 @@ This document describes how the Electron app (ReportScribe App) communicates wit
 
 - HTTP base: All REST endpoints are served by the backend FastAPI on `http://<host>:<port>`
 - WebSocket endpoint: Real-time streaming transcription at `/ws/transcribe`
-- Electron app uses two clients:
-  - Main process: `app/src/services/openai-service.js` for HTTP/WS access
-  - Frontend (standalone mode): `app/src/frontend/src/utils/apiService.ts` and `websocketTranscriptionClient.ts`
+- Both the web and desktop builds share one client layer in `app/shared/browser/src`:
+  - Streaming transcription: `transcription/provider.ts`, which opens the socket at
+    `__WEBSOCKET_URL__ + "/transcribe"`
+  - Audio capture and chunking: `audio/`
+  - The desktop build wraps the same web app; `app/desktop/src/main` and `src/preload` add the
+    Node-side APIs on top rather than reimplementing the clients.
 
 ## Environment Variables
 
@@ -57,7 +60,11 @@ WebSocket:
 
 ## Chunking Standard
 
-- Audio chunk duration: 4 seconds (SoX-based chunking in Electron). The app conforms via `CHUNK_DURATION = 4` in `app/src/core/ipc-handlers.js`.
+- Audio is sent in roughly 4-second chunks. Capture and chunking live in
+  `app/shared/browser/src/audio/`, shared by the web and desktop builds — the SoX-based path in
+  the old Electron main process is gone.
+- The backend buffers the chunks and transcribes them as they arrive, which is what makes the
+  transcript appear during the visit rather than after it.
 
 ## Docker and Local Development
 
