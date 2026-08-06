@@ -14,8 +14,10 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/reportscribe-web
-  BACKEND_IMAGE_NAME: ${{ github.repository_owner }}/reportscribe-backend
+  # This repository publishes its own packages. The reportscribe-* images are
+  # owned by the previous repository, which makes pushing to them a 403.
+  IMAGE_NAME: ${{ github.repository_owner }}/scribeaid-web
+  BACKEND_IMAGE_NAME: ${{ github.repository_owner }}/scribeaid-backend
 
 jobs:
   # ============================================================================

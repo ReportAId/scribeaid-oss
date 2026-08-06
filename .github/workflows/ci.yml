@@ -35,10 +35,16 @@ jobs:
           fi
           echo "No clinical data found in tracked files."
 
+      # The gitleaks GitHub Action requires a paid licence for organisation
+      # repositories; the CLI itself is free, so we run the released binary.
       - name: Scan for secrets
-        uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          set -euo pipefail
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin gitleaks
+          gitleaks dir . --no-banner --redact --verbose
 
   # ---------------------------------------------------------------------------
   # Frontend workspace
@@ -52,7 +58,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The workspace manifest lives in app/, so point the action at it to pick
+      # up the pinned packageManager version.
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
 
       - uses: actions/setup-node@v4
         with:
