@@ -94,7 +94,7 @@ jobs:
           WEBSOCKET_URL: ${{ vars.WEBSOCKET_URL }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: app
           file: ./app/Dockerfile
@@ -112,7 +112,7 @@ jobs:
 
       - name: Build and push Backend image (default branch or forced)
         if: github.ref == 'refs/heads/main' || github.event.inputs.build_backend == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: ./backend
           file: ./backend/Dockerfile
