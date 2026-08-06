@@ -6,6 +6,28 @@ generates a structured medical report that the clinician reviews and edits befor
 It runs as a web application or as a desktop app, backed by a Python transcription and
 report-generation service.
 
+## Why ScribeAId
+
+**Modular — take only the parts you need.** The web app, the desktop shell, the backend and the
+transcription service are separate components behind stable interfaces. Run the whole thing, or
+use the backend on its own as a report-generation API, or run [`asr/`](asr/) by itself as a
+drop-in OpenAI-compatible transcription endpoint for a product that has nothing to do with this
+one.
+
+**Installable on-premise.** The clients, the backend and speech-to-text all run on your own
+hardware, and with self-hosted transcription the consultation audio never leaves your
+infrastructure. Report generation is the one component you point somewhere else, and you choose
+where — see [Data sovereignty](#data-sovereignty).
+
+**Near real-time.** Audio streams to the backend in chunks over a websocket and comes back as text
+while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
+so the transcript is ready when the consultation ends rather than minutes later.
+
+**Open source throughout.** Every component here is open: the code under MIT, and the speech
+recognition model published openly on Hugging Face rather than hidden behind an API. No trial
+tier, no per-seat licence, no vendor holding your clinical data. The single dependency you supply
+yourself is the LLM used for report generation.
+
 ## How it works
 
 ```mermaid
@@ -145,6 +167,13 @@ a lawful basis for the transfer if any processing happens outside the EEA, and w
 confirmation that your data is excluded from model training. Regional hosting alone does not
 give you those.
 
+One constraint to know before planning a fully air-gapped install: report generation uses the
+Responses API with structured outputs (`client.responses.parse`). OpenAI and Azure OpenAI
+implement it; general-purpose local servers such as vLLM, llama.cpp and Ollama currently do not,
+so pointing `OPENAI_BASE_URL` at an open-weights model on your own hardware needs a gateway that
+implements Responses, or a change to the backend to fall back to chat completions with JSON
+schema. Transcription has no such constraint and is fully self-hostable today.
+
 ### Running transcription locally
 
 The [`asr/`](asr/) service in this repository hosts MedWhisper behind an OpenAI-compatible
@@ -199,6 +228,14 @@ See [docs/deployment.md](docs/deployment.md) and [docs/docker.md](docs/docker.md
 Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the
 development workflow and the rules on handling clinical data. Security issues go to
 [SECURITY.md](SECURITY.md) — please do not open a public issue for those.
+
+## Support and consulting
+
+For commercial support, deployment help, or consulting on running ScribeAId in a clinical setting:
+**scribeaid@reportaid.ai**
+
+Questions about using the project are better off as a GitHub issue or discussion, where the
+answers stay searchable for everyone else.
 
 ## License
 
