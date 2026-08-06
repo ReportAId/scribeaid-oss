@@ -43,19 +43,28 @@ docker-compose --profile backend up -d
 docker-compose --profile proxy up -d
 ```
 
-## 🚀 Script di Deployment
+## 🚀 Deployment
 
-Usa lo script automatico per deployment semplificato:
+Le immagini sono pubblicate su GHCR da `.github/workflows/deploy.yml` a ogni push su
+`main`: `ghcr.io/reportaid/scribeaid-web` e `ghcr.io/reportaid/scribeaid-backend`.
+
+Per il deployment si usa Compose sulle immagini pubblicate:
 
 ```bash
-# Deployment locale
-./scripts/deploy.sh local
+# Avvia lo stack
+make up          # equivale a: docker compose up -d
 
-# Deployment staging
-./scripts/deploy.sh staging
+# Logs
+make logs
 
-# Deployment produzione
-./scripts/deploy.sh production v1.0.0
+# Ferma lo stack
+make down
+```
+
+Per costruire le immagini in locale invece di scaricarle:
+
+```bash
+make build       # build-web + build-backend
 ```
 
 ## ⚙️ Variabili di Ambiente

@@ -66,14 +66,14 @@ docker-compose.local-build.yml:
   - `VITE_BACKEND_URL=http://host.docker.internal:8099` (default)
 - Backend service exposes `8000` and is published as `8099` on the host.
 
-Running locally (no Docker):
-- Start backend:
-  - `cd backend && ./run.sh` (defaults to port 8099)
-- Start Electron app:
-  - `cd app && BACKEND_URL=http://localhost:8099 npm run electron:start`
+Running locally (no Docker) — see `make help` for the full list:
+- Backend and web together: `make dev`
+- Backend only: `make dev-backend` (port 8099)
+- Web only: `make dev-web` (port 3001)
+- Electron shell: `make dev-desktop`
 
-Running standalone web:
-- `cd app && VITE_BACKEND_URL=http://localhost:8099 VITE_WS_URL=ws://localhost:8099 npm run start:standalone`
+The shared workspace packages must be built before web or desktop can resolve their
+types — `make install` does this, or run `make build-shared` on its own.
 
 ## TLS/Reverse Proxies
 
