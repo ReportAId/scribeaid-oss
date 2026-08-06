@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ErrorBoundary } from "react-error-boundary";
+import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { Card, CardContent } from "./ui/card";
 
 export function PageSection({ children }: { children: ReactNode }) {
@@ -14,9 +14,11 @@ export function PageSection({ children }: { children: ReactNode }) {
   );
 }
 
-function fallbackRenderer({ error }: { error: Error }) {
+// react-error-boundary types the caught value as unknown, since a throw can
+// carry anything, so narrow before reading Error fields.
+function fallbackRenderer({ error }: FallbackProps) {
   let message = "Si è verificato un errore.";
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && error instanceof Error) {
     message = error.message;
     if (error.cause) {
       message += `: ${JSON.stringify(error.cause)}`;
