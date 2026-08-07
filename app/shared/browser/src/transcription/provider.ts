@@ -1,4 +1,5 @@
 import type { ITranscriptionProvider } from "shared-types";
+import { resolveWebSocketBaseUrl } from "../backend-url";
 import { Logger } from "../logger";
 
 const KNOWN_HALLUCINATIONS = [
@@ -21,7 +22,7 @@ const KNOWN_HALLUCINATIONS = [
 ];
 
 export class TranscriptionProvider implements ITranscriptionProvider {
-  private url = __WEBSOCKET_URL__ + "/transcribe";
+  private url = resolveWebSocketBaseUrl() + "/transcribe";
   private ws: WebSocket | null = null;
   private startListeners: Set<() => void> = new Set();
   private chunkListeners: Set<(chunk: string) => void> = new Set();

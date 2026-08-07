@@ -1,5 +1,6 @@
 import type { ITranscriptionProcessor } from "shared-types";
 import { AudioRepository } from "../audio/repository";
+import { resolveApiBaseUrl } from "../backend-url";
 
 export class TranscriptionProcessor implements ITranscriptionProcessor {
   private audioRepository: AudioRepository;
@@ -17,7 +18,7 @@ export class TranscriptionProcessor implements ITranscriptionProcessor {
   }
 
   private _url(path: string): string {
-    return __API_URL__ + path;
+    return resolveApiBaseUrl() + path;
   }
 
   async process(input: {
