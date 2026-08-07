@@ -37,8 +37,8 @@ export class DoctorRepository implements IDoctorRepository {
       }
       const parsed = JSON.parse(raw);
       return await this.doctorListSchema.parseAsync(parsed);
-    } catch (e) {
-      console.error("Error parsing doctorsList from localStorage:", e);
+    } catch {
+      console.error("Error parsing doctorsList from localStorage");
       return [];
     }
   }
@@ -46,9 +46,9 @@ export class DoctorRepository implements IDoctorRepository {
   private async saveAllDoctors(doctors: DoctorsList): Promise<void> {
     try {
       localStorage.setItem(this.storageKeys.doctors, JSON.stringify(doctors));
-    } catch (e) {
-      console.error("Error saving doctorsList to localStorage:", e);
-      throw e;
+    } catch (error) {
+      console.error("Error saving doctorsList to localStorage");
+      throw error;
     }
   }
 
@@ -57,8 +57,8 @@ export class DoctorRepository implements IDoctorRepository {
       const raw = localStorage.getItem(this.storageKeys.currentDoctor);
       if (!raw) return null;
       return await z.string().parseAsync(JSON.parse(raw));
-    } catch (e) {
-      console.error("Error parsing currentDoctor from localStorage:", e);
+    } catch {
+      console.error("Error parsing currentDoctor from localStorage");
       return null;
     }
   }
@@ -69,9 +69,9 @@ export class DoctorRepository implements IDoctorRepository {
         this.storageKeys.currentDoctor,
         JSON.stringify(doctorId),
       );
-    } catch (e) {
-      console.error("Error saving currentDoctor to localStorage:", e);
-      throw e;
+    } catch (error) {
+      console.error("Error saving currentDoctor to localStorage");
+      throw error;
     }
   }
 
@@ -88,8 +88,6 @@ export class DoctorRepository implements IDoctorRepository {
     if (!doctorId) {
       throw new Error("Doctor ID is required");
     }
-    console.log("Setting current doctor:", doctor);
-
     const allDoctors = await this.loadAllDoctors();
     const existingDoctorIndex = allDoctors.findIndex((d) => d.id === doctorId);
 

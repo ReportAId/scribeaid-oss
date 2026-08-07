@@ -29,20 +29,22 @@ export class PatientRepository implements IPatientRepository {
         );
         return [];
       }
-    } catch (e) {
-      this.logger.error("Error parsing patientsList from localStorage:", e);
+    } catch {
+      this.logger.error("Error parsing patientsList from localStorage");
       return [];
     }
   }
 
   private async saveAllPatients(patients: PatientData[]): Promise<void> {
-    this.logger.info("Saving patients to localStorage:", patients);
+    this.logger.info("Saving patients to localStorage", {
+      patientCount: patients.length,
+    });
     try {
       localStorage.setItem(this.storageKey, JSON.stringify(patients));
       this.logger.info("Save complete");
-    } catch (e) {
-      this.logger.error("Error saving patientsList to localStorage:", e);
-      throw e;
+    } catch (error) {
+      this.logger.error("Error saving patientsList to localStorage");
+      throw error;
     }
   }
 
@@ -66,7 +68,7 @@ export class PatientRepository implements IPatientRepository {
       summary: null,
       pathologies: null,
     };
-    this.logger.info("Creating new patient:", newPatient);
+    this.logger.info("Creating new patient");
     all.push(newPatient);
     await this.saveAllPatients(all);
     return newPatient;
@@ -76,11 +78,7 @@ export class PatientRepository implements IPatientRepository {
     patientId: string,
     patientSummary: PatientSummaryData,
   ): Promise<PatientData> {
-    this.logger.info(
-      "Updating patient summary and pathologies:",
-      patientId,
-      patientSummary,
-    );
+    this.logger.info("Updating patient summary and pathologies");
     const all = await this.loadAllPatients();
     const idx = all.findIndex((p) => p.id === patientId);
     if (idx === -1) {
@@ -115,14 +113,16 @@ export class PatientRepository implements IPatientRepository {
 
   async getAll(): Promise<PatientData[]> {
     const all = await this.loadAllPatients();
-    this.logger.info("Retrieved all patients:", all);
+    this.logger.info("Retrieved all patients", { patientCount: all.length });
     return all;
   }
 
   async getAllByDoctorId(doctorId: string): Promise<PatientData[]> {
     const all = await this.loadAllPatients();
     const filtered = all.filter((p) => p.doctorId === doctorId);
-    this.logger.info(`Retrieved patients for doctorId=${doctorId}:`, filtered);
+    this.logger.info("Retrieved patients for doctor", {
+      patientCount: filtered.length,
+    });
     return filtered;
   }
 }

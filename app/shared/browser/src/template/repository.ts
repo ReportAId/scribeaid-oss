@@ -26,8 +26,8 @@ export class TemplateRepository implements ITemplateRepository {
         );
         return [];
       }
-    } catch (e) {
-      console.error("Error parsing templatesList from localStorage:", e);
+    } catch {
+      console.error("Error parsing templatesList from localStorage");
       return [];
     }
   }
@@ -38,9 +38,9 @@ export class TemplateRepository implements ITemplateRepository {
         this.storageKeys.templates,
         JSON.stringify(templates),
       );
-    } catch (e) {
-      console.error("Error saving templatesList to localStorage:", e);
-      throw e;
+    } catch (error) {
+      console.error("Error saving templatesList to localStorage");
+      throw error;
     }
   }
 

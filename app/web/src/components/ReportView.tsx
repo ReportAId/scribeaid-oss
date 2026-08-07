@@ -85,7 +85,6 @@ function ReportSection({
 
   const saveContent = () => {
     if ((section.content ?? "").trim() !== content.trim()) {
-      console.log("Saving content:", content);
       mutate({
         reportId,
         sectionId: section.id,
@@ -120,8 +119,8 @@ function ReportSection({
           copyTimeoutRef.current = null;
         }, 2000) as unknown as number;
       })
-      .catch((err) => {
-        console.error("Could not copy text: ", err);
+      .catch(() => {
+        console.error("Could not copy report section text");
       });
   };
 

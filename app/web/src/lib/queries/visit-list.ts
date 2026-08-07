@@ -9,8 +9,8 @@ export const visitListQueryOptions = (filters: VisitListFilters = {}) =>
       try {
         const api = getApi();
         return api.listVisits(queryKey[2]);
-      } catch (error) {
-        console.error("Error fetching visit list:", error);
+      } catch {
+        console.error("Error fetching visit list");
         return [];
       }
     },

@@ -21,8 +21,8 @@ export const editReportSectionMutationOptions = mutationOptions({
     const rootKey = queryOptions.queryKey[0];
     await client.invalidateQueries({ queryKey: [rootKey] });
   },
-  onError: (error) => {
-    console.error("Error creating new report:", error);
+  onError: () => {
+    console.error("Error updating report section");
   },
 });
 

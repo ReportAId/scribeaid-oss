@@ -50,17 +50,21 @@ export class TranscriptionProvider implements ITranscriptionProvider {
       this.ws.onmessage = (event) => {
         const data = this.parseMessage(event);
         if (data?.chunk) {
-          this.logger.debug("Chunk received:", data.chunk);
+          this.logger.debug("Transcription chunk received", {
+            characters: data.chunk.length,
+          });
           const filteredChunk = this.filterHallucinations(data.chunk);
           this.chunkListeners.forEach((callback) => callback(filteredChunk));
         } else if (data?.final) {
-          this.logger.debug("Final transcription received:", data.final);
+          this.logger.debug("Final transcription received", {
+            characters: data.final.length,
+          });
           this.completeListeners.forEach((callback) => callback(data.final));
         } else if (data?.error) {
-          this.logger.error("Error message received:", data.error);
+          this.logger.error("Transcription service error received");
           this.errorListeners.forEach((callback) => callback(data.error));
         } else {
-          this.logger.error("Unknown message format received:", event.data);
+          this.logger.error("Unknown WebSocket message format received");
         }
       };
 
@@ -70,8 +74,8 @@ export class TranscriptionProvider implements ITranscriptionProvider {
         resolve();
       };
 
-      this.ws.onerror = (event) => {
-        this.logger.error("WebSocket error observed:", event);
+      this.ws.onerror = () => {
+        this.logger.error("WebSocket error observed");
         reject(new Error("WebSocket connection error"));
       };
     });
@@ -159,11 +163,11 @@ export class TranscriptionProvider implements ITranscriptionProvider {
       } else if (message.type === "error") {
         return { error: new Error(message.message) };
       } else {
-        this.logger.error("Unknown message type:", message);
+        this.logger.error("Unknown WebSocket message type");
         return null;
       }
-    } catch (error) {
-      this.logger.error("Failed to parse WebSocket message:", error);
+    } catch {
+      this.logger.error("Failed to parse WebSocket message");
     }
   }
 }
