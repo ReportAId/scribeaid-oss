@@ -38,5 +38,4 @@ testpaths = ["tests"]
 pythonpath = [".."]
 
 [tool.setuptools]
-py-modules = ["main"]
-
+py-modules = ["main", "readiness"]
