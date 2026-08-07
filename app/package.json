@@ -1,7 +1,7 @@
 {
   "name": "scribeaid-app",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "pnpm build:shared && pnpm --filter web build",
     "build:shared": "pnpm --filter shared-utils build && pnpm --filter shared-services build && pnpm --filter shared-browser build",
