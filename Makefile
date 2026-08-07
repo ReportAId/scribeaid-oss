@@ -6,15 +6,16 @@
 BACKEND_PORT ?= 8099
 WEB_PORT     ?= 3001
 ASR_PORT     ?= 8000
-API_URL       ?= http://localhost:$(BACKEND_PORT)
-WEBSOCKET_URL ?= ws://localhost:$(BACKEND_PORT)
+API_URL       ?=
+WEBSOCKET_URL ?=
 
 IMAGE_REGISTRY ?= ghcr.io/reportaid
 VERSION        ?= latest
+WEB_BUILD_ARGS = $(if $(API_URL),--build-arg API_URL=$(API_URL)) $(if $(WEBSOCKET_URL),--build-arg WEBSOCKET_URL=$(WEBSOCKET_URL))
 
 .PHONY: help install build-shared dev dev-local dev-backend dev-backend-local dev-asr \
         dev-web dev-desktop lint typecheck format test test-backend test-asr test-web \
-        build build-web build-backend build-asr up down logs clean
+        build build-web build-backend build-asr up down logs smoke-compose clean
 
 help: ## Show this help
 	@echo "ScribeAId — available targets:"
@@ -90,22 +91,22 @@ build-asr: ## Build the self-hosted transcription image
 	cd asr && docker build . --tag $(IMAGE_REGISTRY)/scribeaid-asr:$(VERSION)
 
 build-web: ## Build the web image
-	cd app && docker build . --target web \
-		--tag $(IMAGE_REGISTRY)/scribeaid-web:$(VERSION) \
-		--build-arg API_URL=$(API_URL) \
-		--build-arg WEBSOCKET_URL=$(WEBSOCKET_URL)
+	cd app && docker build . --target web --tag $(IMAGE_REGISTRY)/scribeaid-web:$(VERSION) $(WEB_BUILD_ARGS)
 
 build-backend: ## Build the backend image
 	cd backend && docker build . --tag $(IMAGE_REGISTRY)/scribeaid-backend:$(VERSION)
 
 up: ## Start the stack with Compose
-	docker compose up -d
+	docker compose up --build -d
 
 down: ## Stop the Compose stack
 	docker compose down
 
 logs: ## Follow Compose logs
 	docker compose logs -f
+
+smoke-compose: ## Build and smoke-test the local Compose stack
+	bash scripts/smoke-compose.sh
 
 clean: ## Remove build artifacts and caches
 	rm -rf app/web/dist app/desktop/out app/web/playwright-report app/web/test-results

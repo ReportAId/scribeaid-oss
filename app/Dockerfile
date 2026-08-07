@@ -13,7 +13,11 @@ ENV API_URL=$API_URL
 FROM base AS build
 COPY . /usr/src/app
 WORKDIR /usr/src/app
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile \
+  --filter web... \
+  --filter shared-browser \
+  --filter shared-services \
+  --filter shared-utils
 RUN pnpm --filter shared-utils build \
   && pnpm --filter shared-services build \
   && pnpm --filter shared-browser build
@@ -29,4 +33,3 @@ RUN npm install -g serve && chown -R node:node /usr/src/app
 USER node
 EXPOSE 3000
 CMD ["serve", "-s", "-l", "3000", "."]
-

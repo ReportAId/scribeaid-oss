@@ -1,98 +1,48 @@
 # Communication & Configuration
 
-This document describes how the Electron app (ReportScribe App) communicates with the Python backend, over both HTTP and WebSocket, and how to configure endpoints consistently for development, Docker, and production.
+ScribeAId uses one browser origin for the web application, HTTP API and streaming transcription.
+The same shared client layer is used by the browser and Electron builds.
 
-## Overview
+## Endpoint resolution
 
-- HTTP base: All REST endpoints are served by the backend FastAPI on `http://<host>:<port>`
-- WebSocket endpoint: Real-time streaming transcription at `/ws/transcribe`
-- Both the web and desktop builds share one client layer in `app/shared/browser/src`:
-  - Streaming transcription: `transcription/provider.ts`, which opens the socket at
-    `__WEBSOCKET_URL__ + "/transcribe"`
-  - Audio capture and chunking: `audio/`
-  - The desktop build wraps the same web app; `app/desktop/src/main` and `src/preload` add the
-    Node-side APIs on top rather than reimplementing the clients.
+Browser builds resolve endpoints in this order:
 
-## Environment Variables
+1. Use the explicit `API_URL` or `WEBSOCKET_URL` value supplied at build time.
+2. Without overrides, send HTTP requests to same-origin `/api`.
+3. Without overrides, open `/ws/transcribe` on the current host, using `ws:` for HTTP pages and
+   `wss:` for HTTPS pages.
 
-Define the backend base URL once and use it for both HTTP and WebSocket.
-
-- HTTP_URL: Canonical HTTP base (Electron/Node or runtime)
-- WS_URL: Canonical WS base (Electron/Node or runtime)
-- VITE_HTTP_URL: Frontend build-time HTTP base (Vite)
-- VITE_WS_URL: Frontend build-time WS base (Vite)
-- PORT: Backend listen port (defaults to 8000 inside container; compose maps 8099:8000).
-
-Resolution order:
-- Electron main/services (Node):
-  - HTTP: `HTTP_URL` → `http://localhost:8099`
-  - WS: `WS_URL` (required, no derivation)
-- Standalone frontend (Vite/browser):
-  - HTTP: `VITE_HTTP_URL` → runtime `HTTP_URL` → `http://localhost:8099`
-  - WS: `VITE_WS_URL` → runtime `WS_URL` (no derivation)
+Electron pages loaded through `file://` retain the local defaults `http://localhost:8099` and
+`ws://localhost:8099`. Do not bake deployment-specific hostnames into generic container images.
 
 ## Endpoints
 
-HTTP (FastAPI):
-- GET `/` → health
-- POST `/config/update`
-- GET `/connection/test`
-- POST `/audio/transcribe`
-- POST `/audio/process`
-- POST `/transcription/process`
-- POST `/transcription/structured-data-lazy`
-- POST `/transcription/reprocess`
-- POST `/text/extract-structured-data`
-- POST `/report/generate`
-- POST `/text/summarize`
-- POST `/page/analyze`
-- POST `/fields/map`
-- POST `/visit/template`
-- POST `/visit/guidelines`
+The FastAPI backend exposes REST endpoints both at their legacy root paths and under `/api`.
+Streaming transcription is available at `/ws/transcribe`.
 
-WebSocket:
-- `/ws/transcribe` (text messages with JSON)
-  - Client → `{ type: "audio_chunk", audio: "<base64-wav>" }`
-  - Client → `{ type: "stop" }`
-  - Server → `{ type: "transcription_chunk", text, accumulated }`
-  - Server → `{ type: "final_transcription", text }`
-  - Server → `{ type: "error", message }`
+The main operational endpoints are:
 
-## Chunking Standard
+- `GET /api/health` for liveness.
+- `GET /api/ready` for readiness.
+- `POST /api/report/generate` for report generation.
+- `POST /api/transcription/process` for transcription processing.
+- `WS /ws/transcribe` for streaming transcription.
 
-- Audio is sent in roughly 4-second chunks. Capture and chunking live in
-  `app/shared/browser/src/audio/`, shared by the web and desktop builds — the SoX-based path in
-  the old Electron main process is gone.
-- The backend buffers the chunks and transcribes them as they arrive, which is what makes the
-  transcript appear during the visit rather than after it.
+## Local development
 
-## Docker and Local Development
+`make dev` runs Vite on port 3001 and FastAPI on port 8099. Vite proxies `/api` and `/ws` to the
+backend; override that target with `DEV_BACKEND_URL` when needed.
 
-docker-compose.local-build.yml:
-- Web (standalone) service builds with Vite and injects:
-  - `VITE_BACKEND_URL=http://host.docker.internal:8099` (default)
-- Backend service exposes `8000` and is published as `8099` on the host.
+## Docker Compose
 
-Running locally (no Docker) — see `make help` for the full list:
-- Backend and web together: `make dev`
-- Backend only: `make dev-backend` (port 8099)
-- Web only: `make dev-web` (port 3001)
-- Electron shell: `make dev-desktop`
+The local Compose stack builds the web and backend images without endpoint overrides. Nginx exposes
+port 3000 and routes `/api` and `/ws` to the backend while sending all other paths to the static web
+container. This mirrors the same-origin contract expected from an ingress in a deployed system.
 
-The shared workspace packages must be built before web or desktop can resolve their
-types — `make install` does this, or run `make build-shared` on its own.
+Run `make smoke-compose` to build the images and verify the web page, `/api/health`, and the actual
+WebSocket URL opened by the browser.
 
-## TLS/Reverse Proxies
+## TLS proxies
 
-If serving behind HTTPS, set `BACKEND_URL`/`VITE_BACKEND_URL` to an `https://` URL. The clients will automatically convert to `wss://` for WebSockets.
-
-Examples:
-- `BACKEND_URL=https://api.example.com`
-- Frontend uses `wss://api.example.com/ws/transcribe` automatically.
-
-## Notes
-
-- Avoid hardcoding `http://` or `ws://` in code. Always derive WS base from HTTP base.
-- Prefer `BACKEND_URL` as the single source of truth in Electron/Node environments, and `VITE_BACKEND_URL` for the browser build.
-
-
+Forward the original scheme and support WebSocket upgrades. When the page is served over HTTPS the
+browser automatically uses `wss://<current-host>/ws/transcribe`.

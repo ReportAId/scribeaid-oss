@@ -31,6 +31,7 @@
     "shared-utils": "link:../utils"
   },
   "devDependencies": {
+    "@types/node": "^22.20.1",
     "shared-config": "link:../config",
     "shared-types": "link:../types",
     "tsup": "^8.5.1",
