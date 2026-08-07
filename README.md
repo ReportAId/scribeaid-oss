@@ -62,12 +62,12 @@ Speech-to-text does not have to run on a hosted API. We trained and released
 **[ReportAId/medwhisper-large-v3-ita](https://huggingface.co/ReportAId/medwhisper-large-v3-ita)**,
 an Italian speech recognition model fine-tuned for clinical language:
 
-| | |
-| --- | --- |
-| Base model | `openai/whisper-large-v3-turbo` (0.8B parameters) |
-| Word Error Rate | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction |
-| Throughput | 50–70% of input duration on CPU, so near real-time |
-| Licence | AGPL-3.0, the same as this repository |
+|                   |                                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Base model        | `openai/whisper-large-v3-turbo` (0.8B parameters)                                                                                      |
+| Word Error Rate   | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction                                  |
+| Throughput        | 50–70% of input duration on CPU, so near real-time                                                                                     |
+| Licence           | AGPL-3.0, the same as this repository                                                                                                  |
 | CTranslate2 build | [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2), ~2× faster via faster-whisper |
 
 Running it yourself keeps consultation audio — the most sensitive asset in the system — inside
@@ -75,14 +75,14 @@ your own infrastructure. See [Running transcription locally](#running-transcript
 
 ## Repository layout
 
-| Path | What it is |
-| --- | --- |
-| `app/web` | The frontend — runs in a browser or inside Electron |
-| `app/desktop` | Electron shell hosting the web app with Node API access |
-| `app/shared/*` | Types and service classes shared across platforms |
-| `backend` | FastAPI service: transcription and report generation |
-| `asr` | Optional self-hosted speech-to-text server for MedWhisper |
-| `docs` | Deployment, Docker, and privacy documentation |
+| Path           | What it is                                                |
+| -------------- | --------------------------------------------------------- |
+| `app/web`      | The frontend — runs in a browser or inside Electron       |
+| `app/desktop`  | Electron shell hosting the web app with Node API access   |
+| `app/shared/*` | Types and service classes shared across platforms         |
+| `backend`      | FastAPI service: transcription and report generation      |
+| `asr`          | Optional self-hosted speech-to-text server for MedWhisper |
+| `docs`         | Deployment, Docker, and privacy documentation             |
 
 ## Requirements
 
@@ -128,17 +128,18 @@ recordings, reports, or patient databases** — see [CONTRIBUTING.md](CONTRIBUTI
 
 All settings are environment variables; see [.env.example](.env.example) for the full list.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `OPENAI_API_KEY` | — | **Required.** Provider credentials |
-| `OPENAI_MODEL` | `gpt-4.1` | General-purpose model |
-| `OPENAI_REPORT_MODEL` | `gpt-5` | Report generation |
-| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe` | Speech-to-text |
-| `OPENAI_BASE_URL` | unset | Send report generation to another OpenAI-compatible endpoint |
-| `TRANSCRIPTION_BASE_URL` | unset | Send speech-to-text elsewhere — see below |
-| `TRANSCRIPTION_API_KEY` | unset | Credentials for that server, if it wants any |
-| `API_URL` | `http://localhost:8099` | Backend URL used by the frontend |
-| `WEBSOCKET_URL` | `ws://localhost:8099` | Streaming transcription socket |
+| Variable                     | Default                 | Purpose                                                                            |
+| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`             | unset                   | Required by text-generation endpoints; not required to start the service or probes |
+| `OPENAI_MODEL`               | `gpt-4.1`               | General-purpose model                                                              |
+| `OPENAI_REPORT_MODEL`        | `gpt-5`                 | Report generation                                                                  |
+| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe`     | Speech-to-text                                                                     |
+| `OPENAI_BASE_URL`            | unset                   | Send report generation to another OpenAI-compatible endpoint                       |
+| `TRANSCRIPTION_BASE_URL`     | unset                   | Send speech-to-text elsewhere — see below                                          |
+| `TRANSCRIPTION_API_KEY`      | unset                   | Credentials for that server, if it wants any                                       |
+| `API_URL`                    | same-origin `/api`      | Optional frontend build-time backend override                                      |
+| `WEBSOCKET_URL`              | same-origin `/ws`       | Optional frontend build-time WebSocket override                                    |
+| `DEV_BACKEND_URL`            | `http://localhost:8099` | Backend target used by the Vite development proxy                                  |
 
 ### Data sovereignty
 
@@ -197,7 +198,7 @@ OPENAI_TRANSCRIPTION_MODEL=ReportAId/medwhisper-large-v3-ita-ct2
 With Docker, the service is behind an opt-in profile so the default stack stays light:
 
 ```bash
-TRANSCRIPTION_BASE_URL=http://reportscribe-asr:8000/v1 docker compose --profile local-asr up -d
+TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up --build -d
 ```
 
 What this does and does not change:
@@ -215,11 +216,18 @@ at; leave both unset and everything goes to OpenAI exactly as before.
 
 ## Deployment
 
-Container images are published to GHCR and orchestrated with Compose:
+The default Compose stack builds the generic web and backend images locally, then exposes them on
+one origin through a small Nginx gateway:
 
 ```bash
-docker compose up -d
+docker compose up --build -d
+open http://localhost:3000
 ```
+
+No hosted URL is baked into these images. The gateway routes `/api` and `/ws` to the backend and
+all other paths to the web container. Run the repeatable smoke test with `make smoke-compose`; it
+uses isolated ports, verifies the web and health endpoint, checks the browser's WebSocket URL, and
+then removes the test stack.
 
 See [docs/deployment.md](docs/deployment.md) and [docs/docker.md](docs/docker.md).
 

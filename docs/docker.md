@@ -1,95 +1,56 @@
-# ReportScribe Docker Usage
+# Docker Usage
 
-Guida rapida per usare le immagini Docker di ReportScribe pubblicate su GitHub Container Registry.
+## Local stack
 
-## 🚀 Quick Start
+Build and start the generic web and backend images behind the local same-origin gateway:
 
 ```bash
-# Pull e run dell'ultima versione
-docker run -d \
-  --name reportscribe \
-  -p 3000:3000 \
-  ghcr.io/reportaid/reportscribe-web:latest
-
-# Accedi all'app
+docker compose up --build -d
 open http://localhost:3000
 ```
 
-## 📦 Immagini Disponibili
+The services are:
 
-### Registry: `ghcr.io/reportaid/reportscribe-web`
+- `scribeaid-gateway`: exposes port 3000 and routes web, `/api`, and `/ws` traffic.
+- `scribeaid-web`: serves the static browser application.
+- `scribeaid-backend`: serves FastAPI on internal port 8000 and optional host port 8099.
+- `scribeaid-asr`: optional local transcription service enabled by the `local-asr` profile.
 
-| Tag | Descrizione |
-|-----|-------------|
-| `latest` | Ultima versione stabile (branch main) |
-| `develop` | Versione di sviluppo (branch develop) |
-| `v1.0.0` | Versione specifica (da release) |
-| `main` | Branch main |
+The web image is built without API or WebSocket hostnames. Set `API_URL` and `WEBSOCKET_URL` as
+Docker build arguments only when an explicit cross-origin build is required.
 
-## 🐳 Docker Compose
-
-### Sviluppo (immagini pre-built)
-```bash
-# Usa immagini da GHCR (default tag: latest)
-docker-compose up -d
-
-# Opzionale: specifica il tag dell'immagine
-IMAGE_TAG=develop BACKEND_IMAGE_TAG=develop docker-compose up -d
-```
-
-### Sviluppo (build locale)
-```bash
-# Build locale (con commit)
-docker build \
-  --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
-  --build-arg VITE_APP_VERSION=$(git rev-parse --short HEAD) \
-  -t reportscribe-web:local ./app
-
-docker run -d \
-  --name reportscribe-local \
-  -p 3000:3000 \
-  reportscribe-web:local
-```
-
-## ⚙️ Configurazione
+## Smoke test
 
 ```bash
-# Con variabili d'ambiente
-docker run -d \
-  --name reportscribe \
-  -p 3000:3000 \
-  -e VITE_ENABLE_MOCKS=false \
-  -e NODE_ENV=production \
-  ghcr.io/reportaid/reportscribe-web:latest
+make smoke-compose
 ```
 
-## 🔄 Aggiornamenti
+The smoke command uses ports 13000 and 18099 by default, waits for healthy containers, verifies the
+web application and `/api/health`, and confirms that the browser opens
+`ws://127.0.0.1:13000/ws/transcribe`. The stack is removed afterward.
+
+The browser check uses Playwright Chromium, Google Chrome on macOS, or the executable configured in
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
+
+Set `SMOKE_KEEP_STACK=1` to leave the containers running after the check.
+
+## Local transcription
 
 ```bash
-# Pull nuova versione
-docker pull ghcr.io/reportaid/reportscribe-web:latest
-
-# Riavvia container
-docker restart reportscribe
-
-# Oppure ricrea completamente
-docker stop reportscribe && docker rm reportscribe
-docker run -d --name reportscribe -p 3000:3000 ghcr.io/reportaid/reportscribe-web:latest
+TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 \
+  docker compose --profile local-asr up --build -d
 ```
 
-## 📊 Monitoring
+The ASR profile is intentionally disabled by default because it downloads a large model and needs
+substantially more memory than the web and backend services.
 
-```bash
-# Logs
-docker logs -f reportscribe
+## Published images
 
-# Status
-docker ps | grep reportscribe
+The repository publishes these application images from `main`:
 
-# Health check
-curl http://localhost:3000/
-```
+- `ghcr.io/reportaid/scribeaid-web`
+- `ghcr.io/reportaid/scribeaid-backend`
+- `ghcr.io/reportaid/scribeaid-asr`
 
----
-
-**Nota**: Questa è la versione **standalone web** che usa localStorage per persistere i dati.
+Routing remains an environment concern: use the Compose gateway locally and the deployment's
+ingress or reverse proxy elsewhere.

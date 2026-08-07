@@ -1,86 +1,88 @@
-# ReportScribe Development Docker Compose
-# Simple setup for local development
-
 services:
-  # ============================================================================
-  # ReportScribe Web Application - Local Build (Standalone)
-  # ============================================================================
-  reportscribe-web:
-    image: ghcr.io/reportaid/reportscribe-web:latest
-    platform: linux/amd64
-    container_name: reportscribe-web
+  scribeaid-gateway:
+    image: nginx:alpine
     restart: unless-stopped
     ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-      - TZ=Europe/Rome
-      # Optional runtime configs (if supported by image)
-      - VITE_ENABLE_MOCKS=${VITE_ENABLE_MOCKS:-false}
-      - VITE_API_URL=${VITE_API_URL:-}
-      - VITE_BACKEND_URL=${VITE_BACKEND_URL:-}
+      - "${WEB_PORT:-3000}:8080"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      scribeaid-web:
+        condition: service_healthy
+      scribeaid-backend:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test:
+        ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
-  # ============================================================================
-  # Python Backend (Local Build)
-  # ============================================================================
-  reportscribe-backend:
-    image: ghcr.io/reportaid/reportscribe-backend:latest
-    platform: linux/amd64
-    container_name: reportscribe-backend
+  scribeaid-web:
+    image: scribeaid-web:local
+    build:
+      context: ./app
+      target: web
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      TZ: Europe/Rome
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  scribeaid-backend:
+    image: scribeaid-backend:local
+    build:
+      context: ./backend
     restart: unless-stopped
     ports:
-      # Expose backend on 8099 to match frontend default
-      - "8099:8000"
+      - "${BACKEND_PORT:-8099}:8000"
     environment:
-      - PYTHONPATH=/app
-      - TZ=Europe/Rome
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      # Set to http://reportscribe-asr:8000/v1 to use the local service below
-      - TRANSCRIPTION_BASE_URL=${TRANSCRIPTION_BASE_URL:-}
-      - OPENAI_TRANSCRIPTION_MODEL=${OPENAI_TRANSCRIPTION_MODEL:-gpt-4o-transcribe}
+      PYTHONPATH: /app
+      TZ: Europe/Rome
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      TRANSCRIPTION_BASE_URL: ${TRANSCRIPTION_BASE_URL:-}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-gpt-4o-transcribe}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
-  # ============================================================================
-  # Self-hosted transcription (opt-in)
-  # ============================================================================
-  # Not started by default because it downloads ~1.5 GB of weights and wants
-  # real memory. Enable with:
-  #   TRANSCRIPTION_BASE_URL=http://reportscribe-asr:8000/v1 \
-  #   docker compose --profile local-asr up -d
-  reportscribe-asr:
+  scribeaid-asr:
     image: ghcr.io/reportaid/scribeaid-asr:latest
     profiles: ["local-asr"]
-    container_name: reportscribe-asr
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${ASR_PORT:-8000}:8000"
     environment:
-      - TZ=Europe/Rome
-      - WHISPER_MODEL=${WHISPER_MODEL:-ReportAId/medwhisper-large-v3-ita-ct2}
-      - NUMBER_OF_MODELS=${NUMBER_OF_MODELS:-2}
+      TZ: Europe/Rome
+      WHISPER_MODEL: ${WHISPER_MODEL:-ReportAId/medwhisper-large-v3-ita-ct2}
+      NUMBER_OF_MODELS: ${NUMBER_OF_MODELS:-2}
     volumes:
-      # Keep the downloaded weights across restarts
       - asr-models:/home/app/.cache/huggingface
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
-      # Generous: the first start downloads and loads the model
       retries: 20
       start_period: 300s
 
 volumes:
   asr-models:
-
-networks:
-  default:
-    name: reportscribe-network
