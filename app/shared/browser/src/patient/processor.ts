@@ -1,5 +1,6 @@
 import { IPatientProcessor, PatientData, ReportData } from "shared-types";
 import z from "zod";
+import { resolveApiBaseUrl } from "../backend-url";
 import { Logger } from "../logger";
 
 export class PatientProcessor implements IPatientProcessor {
@@ -16,7 +17,7 @@ export class PatientProcessor implements IPatientProcessor {
   }
 
   private backendUrl(endpoint: `/${string}`) {
-    return __API_URL__ + endpoint;
+    return resolveApiBaseUrl() + endpoint;
   }
 
   private reportContentToString(report: ReportData): string {
