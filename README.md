@@ -23,10 +23,10 @@ where — see [Data sovereignty](#data-sovereignty).
 while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
 so the transcript is ready when the consultation ends rather than minutes later.
 
-**Open source throughout.** Every component here is open: the code under MIT, and the speech
-recognition model published openly on Hugging Face rather than hidden behind an API. No trial
-tier, no per-seat licence, no vendor holding your clinical data. The single dependency you supply
-yourself is the LLM used for report generation.
+**Open source throughout.** Every component here is open: the code under AGPL-3.0, and the speech
+recognition model published openly on Hugging Face under the same licence rather than hidden
+behind an API. No trial tier, no per-seat licence, no vendor holding your clinical data. The
+single dependency you supply yourself is the LLM used for report generation.
 
 ## How it works
 
@@ -67,7 +67,7 @@ an Italian speech recognition model fine-tuned for clinical language:
 | Base model | `openai/whisper-large-v3-turbo` (0.8B parameters) |
 | Word Error Rate | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction |
 | Throughput | 50–70% of input duration on CPU, so near real-time |
-| Licence | AGPL-3.0 (the weights; this repository's code is MIT) |
+| Licence | AGPL-3.0, the same as this repository |
 | CTranslate2 build | [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2), ~2× faster via faster-whisper |
 
 Running it yourself keeps consultation audio — the most sensitive asset in the system — inside
@@ -239,4 +239,13 @@ answers stay searchable for everyone else.
 
 ## License
 
-See [LICENSE](LICENSE).
+Copyright (C) 2026 ReportAId. Licensed under the GNU Affero General Public License v3.0 —
+see [LICENSE](LICENSE).
+
+AGPL extends copyleft to network use: if you run a modified ScribeAId as a service that other
+people interact with, you have to offer those users the source of your modified version. Running
+it unmodified, or modifying it for use inside your own organisation without offering it as a
+service to others, does not trigger that.
+
+If AGPL does not work for your situation — a common one is an EHR vendor integrating ScribeAId
+into a proprietary product — a commercial licence is available: **scribeaid@reportaid.ai**.

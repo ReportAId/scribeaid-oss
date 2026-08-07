@@ -10,7 +10,7 @@
   ],
   "keywords": [],
   "author": "Lorenzo Rivosecchi",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {
     "tsup": "^8.5.1"

@@ -120,7 +120,7 @@ Do not open a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Licensing of contributions
 
-ScribeAId is [MIT licensed](LICENSE). By opening a pull request you confirm that you wrote the
+ScribeAId is licensed under [AGPL-3.0](LICENSE). By opening a pull request you confirm that you wrote the
 contribution or otherwise have the right to submit it, and you grant the maintainers a perpetual,
 irrevocable, sublicensable licence to use it — including the right to distribute it under
 different terms in future releases.
