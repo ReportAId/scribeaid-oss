@@ -9,13 +9,20 @@ from fastapi import (
     File,
     UploadFile,
     Form,
+    Response,
     WebSocket,
     WebSocketDisconnect,
+    status,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from openai import OpenAI
 import subprocess
+
+if __package__:
+    from .readiness import readiness_registry
+else:
+    from readiness import readiness_registry
 
 
 app = FastAPI(
@@ -1946,11 +1953,27 @@ def root() -> Dict[str, Any]:
 @app.get("/health")
 @app.get("/api/health")
 def health_check() -> Dict[str, Any]:
-    """Health check endpoint for monitoring and load balancers"""
+    """Cheap process liveness check with no external dependencies."""
     return {
         "status": "healthy",
         "service": "ReportAId Backend",
         "version": "0.1.0",
         "timestamp": time.time(),
         "root_path": os.getenv("API_PREFIX", ""),
+    }
+
+
+@app.get("/ready")
+@app.get("/api/ready")
+def readiness_check(response: Response) -> Dict[str, Any]:
+    """Report whether configured runtime dependencies can serve traffic."""
+    checks = readiness_registry.evaluate()
+    is_ready = all(result == "ready" for result in checks.values())
+    if not is_ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {
+        "status": "ready" if is_ready else "not_ready",
+        "service": "ReportAId Backend",
+        "version": "0.1.0",
+        "checks": checks,
     }
