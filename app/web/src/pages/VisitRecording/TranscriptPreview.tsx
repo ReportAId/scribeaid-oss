@@ -14,16 +14,13 @@ export function TranscriptPreview() {
     const api = getApi();
     const unsub = [
       api.onTranscriptionChunk((chunk) => {
-        console.log("Received chunk:", chunk);
         const transformed = transformChunk(chunk);
         setValue((prev) => prev + transformed + " ");
       }),
       api.onTranscriptionComplete((transcription) => {
-        console.log("Transcription complete:", transcription);
         setValue(transcription);
       }),
       api.onTranscriptionStart(() => {
-        console.log("Transcription started");
         setValue("");
       }),
     ];

@@ -34,8 +34,6 @@ export class VisitRepository implements IVisitRepository {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    console.log("Creating new visit:", newVisit);
-
     allVisits.push(newVisit);
     await this.saveAllVisits(allVisits);
     return newVisit;
@@ -110,7 +108,6 @@ export class VisitRepository implements IVisitRepository {
     }));
 
     if (!filters) {
-      console.log("No filters applied, returning all visits");
       return result;
     }
 
@@ -250,8 +247,8 @@ export class VisitRepository implements IVisitRepository {
         );
         return [];
       }
-    } catch (e) {
-      console.error("Error parsing visitsList from localStorage:", e);
+    } catch {
+      console.error("Error parsing visitsList from localStorage");
       return [];
     }
   }
@@ -259,9 +256,9 @@ export class VisitRepository implements IVisitRepository {
   private async saveAllVisits(visits: VisitData[]): Promise<void> {
     try {
       localStorage.setItem(this.storageKeys.visits, JSON.stringify(visits));
-    } catch (e) {
-      console.error("Error saving visitsList to localStorage:", e);
-      throw e;
+    } catch (error) {
+      console.error("Error saving visitsList to localStorage");
+      throw error;
     }
   }
 }

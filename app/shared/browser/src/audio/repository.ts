@@ -7,8 +7,8 @@ export class AudioRepository implements IAudioRepository {
       // Note: In a browser, you typically cannot delete files directly.
       // Instead, you can revoke object URLs if they were created using URL.createObjectURL.
       URL.revokeObjectURL(filePath);
-    } catch (error) {
-      console.error("[AudioRepository] Error deleting file:", error);
+    } catch {
+      console.error("[AudioRepository] Error deleting file");
     }
   }
 

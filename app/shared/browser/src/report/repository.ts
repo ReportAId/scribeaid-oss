@@ -122,8 +122,8 @@ export class ReportRepository implements IReportRepository {
       const response = await fetch(report.pdfUrl);
       const arrayBuffer = await response.arrayBuffer();
       return Buffer.from(arrayBuffer);
-    } catch (error) {
-      console.error("Error fetching PDF buffer:", error);
+    } catch {
+      console.error("Error fetching PDF buffer");
       return null;
     }
   }
@@ -159,8 +159,8 @@ export class ReportRepository implements IReportRepository {
         );
         return [];
       }
-    } catch (e) {
-      console.error("Error parsing reportsList from localStorage:", e);
+    } catch {
+      console.error("Error parsing reportsList from localStorage");
       return [];
     }
   }
@@ -168,9 +168,9 @@ export class ReportRepository implements IReportRepository {
   private async saveAllReports(reports: ReportData[]): Promise<void> {
     try {
       localStorage.setItem(this.storageKeys.reports, JSON.stringify(reports));
-    } catch (e) {
-      console.error("Error saving reportsList to localStorage:", e);
-      throw e;
+    } catch (error) {
+      console.error("Error saving reportsList to localStorage");
+      throw error;
     }
   }
 

@@ -16,11 +16,8 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
     const unsub = api.onRecordedChunk((chunk, mime) => {
       try {
         api.sendTranscriptionAudioChunk(chunk, mime);
-      } catch (e) {
-        console.error(
-          "Failed to send audio chunk for transcription",
-          e instanceof Error ? e.message : e,
-        );
+      } catch {
+        console.error("Failed to send audio chunk for transcription");
       }
     });
     return () => {
@@ -37,11 +34,11 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
     ]);
 
     if (recordingResult.status === "rejected") {
-      console.error("Failed to start recording", recordingResult.reason);
+      console.error("Failed to start recording");
       setRecordingState("idle");
     }
     if (transcriptResult.status === "rejected") {
-      console.error("Failed to start transcription", transcriptResult.reason);
+      console.error("Failed to start transcription");
       setRecordingState("idle");
     }
   };
@@ -51,7 +48,7 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
     setRecordingState("paused");
     const [pauseResult] = await Promise.allSettled([api.pauseRecording()]);
     if (pauseResult.status === "rejected") {
-      console.error("Failed to pause recording", pauseResult.reason);
+      console.error("Failed to pause recording");
       setRecordingState("recording");
     }
   };
@@ -65,10 +62,10 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
     ]);
 
     if (transcriptResult.status === "rejected") {
-      console.error("Failed to end transcription", transcriptResult.reason);
+      console.error("Failed to end transcription");
     }
     if (recordingResult.status === "rejected") {
-      console.error("Failed to stop recording", recordingResult.reason);
+      console.error("Failed to stop recording");
     }
     // Keep the state as idle since we want to stop anyway
   };
@@ -79,7 +76,7 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
     const [resumeResult] = await Promise.allSettled([api.resumeRecording()]);
 
     if (resumeResult.status === "rejected") {
-      console.error("Failed to resume recording", resumeResult.reason);
+      console.error("Failed to resume recording");
       setRecordingState("paused");
     }
   };

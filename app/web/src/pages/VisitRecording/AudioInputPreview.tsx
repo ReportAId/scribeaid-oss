@@ -56,7 +56,7 @@ export function AudioInputPreview() {
     const eventListeners = [
       api.onRecordingStart(() => {
         isHalted = false;
-        readBytes().catch(console.error);
+        readBytes().catch(() => console.error("Failed to read audio input"));
       }),
       api.onRecordingPause(() => {
         isHalted = true;
@@ -64,7 +64,7 @@ export function AudioInputPreview() {
       }),
       api.onRecordingResume(() => {
         isHalted = false;
-        readBytes().catch(console.error);
+        readBytes().catch(() => console.error("Failed to read audio input"));
       }),
       api.onRecordingStop(() => {
         isHalted = true;

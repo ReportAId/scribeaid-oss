@@ -19,8 +19,8 @@ export const editCurrentDoctorMutationOptions = mutationOptions({
   onSuccess: async (_, __, ___, { client }) => {
     await client.invalidateQueries(currentDoctorQueryOptions);
   },
-  onError: (error) => {
-    console.error("Error updating doctor", error);
+  onError: () => {
+    console.error("Error updating doctor");
   },
 });
 
