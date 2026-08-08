@@ -20,7 +20,7 @@ trap cleanup EXIT
 "${compose[@]}" build scribeaid-backend
 "${compose[@]}" up --detach --wait scribeaid-postgres
 TEST_DATABASE_URL="postgresql+psycopg://scribeaid:scribeaid@127.0.0.1:${POSTGRES_PORT}/scribeaid" \
-  uv run --directory backend pytest tests/test_persistence.py -v
+  uv run --directory backend pytest tests/test_persistence.py tests/test_identity.py -v
 "${compose[@]}" run --rm scribeaid-backend alembic downgrade base
 "${compose[@]}" run --rm scribeaid-backend alembic upgrade head
 "${compose[@]}" up --detach --wait scribeaid-backend

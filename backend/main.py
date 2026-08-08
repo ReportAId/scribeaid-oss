@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Dict, List, Optional, Set
 
 from fastapi import (
+    Depends,
     FastAPI,
     File,
     UploadFile,
@@ -21,9 +22,13 @@ from openai import OpenAI
 import subprocess
 
 if __package__:
+    from .auth import AuthMode, AuthSettings
+    from .identity import CurrentIdentity, get_current_identity
     from .persistence import configure_persistence
     from .readiness import readiness_registry
 else:
+    from auth import AuthMode, AuthSettings
+    from identity import CurrentIdentity, get_current_identity
     from persistence import configure_persistence
     from readiness import readiness_registry
 
@@ -31,8 +36,14 @@ else:
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     persistence = configure_persistence(readiness_registry)
-    application.state.persistence = persistence
     try:
+        auth_settings = AuthSettings.from_env()
+        if auth_settings.mode is AuthMode.TRUSTED_PROXY and persistence.database is None:
+            raise RuntimeError(
+                "STORAGE_MODE=postgres is required when AUTH_MODE=trusted_proxy"
+            )
+        application.state.persistence = persistence
+        application.state.auth_settings = auth_settings
         yield
     finally:
         readiness_registry.unregister("database")
@@ -2082,6 +2093,24 @@ Return your response as a JSON object with this structure:
 @app.get("/api")
 def root() -> Dict[str, Any]:
     return {"status": "ok"}
+
+
+@app.get("/auth/me")
+@app.get("/api/auth/me")
+def auth_me(
+    identity: Optional[CurrentIdentity] = Depends(get_current_identity),
+) -> Dict[str, Any]:
+    if identity is None:
+        return {"authenticated": False}
+    return {
+        "authenticated": True,
+        "user_id": str(identity.user_id),
+        "account_id": str(identity.account_id),
+        "issuer": identity.issuer,
+        "subject": identity.subject,
+        "email": identity.email,
+        "display_name": identity.display_name,
+    }
 
 
 @app.get("/health")
