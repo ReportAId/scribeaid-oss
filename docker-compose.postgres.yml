@@ -1,0 +1,28 @@
+services:
+  scribeaid-backend:
+    environment:
+      STORAGE_MODE: postgres
+      DATABASE_URL: postgresql+psycopg://scribeaid:scribeaid@scribeaid-postgres:5432/scribeaid
+    depends_on:
+      scribeaid-postgres:
+        condition: service_healthy
+
+  scribeaid-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: scribeaid
+      POSTGRES_USER: scribeaid
+      POSTGRES_PASSWORD: scribeaid
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - scribeaid-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scribeaid -d scribeaid"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  scribeaid-postgres-data:

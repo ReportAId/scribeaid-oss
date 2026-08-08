@@ -5,7 +5,7 @@ PORT ?= 8099
 DOTENV ?= $(firstword $(wildcard .env) /dev/null)
 export UV_ENV_FILE := $(DOTENV)
 
-.PHONY: help sync run dev fmt demo-report
+.PHONY: help sync run dev fmt migrate-up migrate-down demo-report
 
 help:
 	@echo "Targets:"
@@ -13,6 +13,8 @@ help:
 	@echo "  run    - run the API server"
 	@echo "  dev    - run with reload"
 	@echo "  fmt    - no-op placeholder (project not using formatter)"
+	@echo "  migrate-up - apply all database migrations"
+	@echo "  migrate-down - revert all database migrations"
 	@echo "  demo-report - call /report/generate with a sample payload"
 
 sync:
@@ -26,6 +28,12 @@ dev:
 
 fmt:
 	@true
+
+migrate-up:
+	uv run alembic upgrade head
+
+migrate-down:
+	uv run alembic downgrade base
 
 demo-report:
 	@curl -sS -X POST "http://localhost:$(PORT)/report/generate" \

@@ -2,7 +2,8 @@ import os
 import time
 import json
 import logging
-from typing import Any, Dict, List, Optional, Set
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Dict, List, Optional, Set
 
 from fastapi import (
     FastAPI,
@@ -20,13 +21,29 @@ from openai import OpenAI
 import subprocess
 
 if __package__:
+    from .persistence import configure_persistence
     from .readiness import readiness_registry
 else:
+    from persistence import configure_persistence
     from readiness import readiness_registry
 
 
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    persistence = configure_persistence(readiness_registry)
+    application.state.persistence = persistence
+    try:
+        yield
+    finally:
+        readiness_registry.unregister("database")
+        persistence.close()
+
+
 app = FastAPI(
-    title="ReportAId Backend", version="0.1.0", root_path=os.getenv("API_PREFIX", "")
+    title="ReportAId Backend",
+    version="0.1.0",
+    root_path=os.getenv("API_PREFIX", ""),
+    lifespan=lifespan,
 )
 
 # Configurazione logging con livello forte per errori
