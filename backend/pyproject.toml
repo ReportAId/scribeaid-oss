@@ -13,8 +13,11 @@ dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.52.1",
   "openai>=1.42.0",
+  "alembic>=1.13.0",
+  "psycopg[binary]>=3.2.0",
   "pydantic>=2.7.0",
   "python-multipart>=0.0.9",
+  "sqlalchemy>=2.0.0",
   "websockets>=12.0"
 ]
 
@@ -38,4 +41,4 @@ testpaths = ["tests"]
 pythonpath = [".."]
 
 [tool.setuptools]
-py-modules = ["main", "readiness"]
+py-modules = ["main", "persistence", "readiness"]

@@ -34,9 +34,8 @@ class HealthEndpointTest(unittest.TestCase):
         self.assertEqual(api_response.status_code, 200)
 
     def test_readiness_returns_503_for_unavailable_dependency(self) -> None:
-        readiness_registry.register("database", lambda: False)
-
         with TestClient(app) as client:
+            readiness_registry.register("database", lambda: False)
             response = client.get("/ready")
 
         self.assertEqual(response.status_code, 503)
@@ -47,9 +46,8 @@ class HealthEndpointTest(unittest.TestCase):
         def failing_check() -> bool:
             raise RuntimeError("database unavailable")
 
-        readiness_registry.register("database", failing_check)
-
         with TestClient(app) as client:
+            readiness_registry.register("database", failing_check)
             response = client.get("/ready")
 
         self.assertEqual(response.status_code, 503)
