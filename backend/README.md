@@ -62,6 +62,11 @@ The service and its probes start without environment variables. Text-generation 
 | `DATABASE_MAX_OVERFLOW`            | `10`                                            | Additional temporary connections allowed above the pool size.                                  |
 | `DATABASE_POOL_TIMEOUT_SECONDS`    | `30`                                            | Maximum wait for a pooled connection.                                                          |
 | `DATABASE_CONNECT_TIMEOUT_SECONDS` | `5`                                             | Maximum wait when opening a PostgreSQL connection.                                             |
+| `AUTH_MODE`                        | `disabled`                                      | Authentication mode: `disabled` or `trusted_proxy`.                                            |
+| `AUTH_ISSUER`                      | empty                                           | Canonical issuer used with trusted proxy identities.                                           |
+| `AUTH_SUBJECT_HEADER`              | `X-Auth-Request-Subject`                        | Trusted proxy header carrying the stable external subject.                                     |
+| `AUTH_EMAIL_HEADER`                | `X-Auth-Request-Email`                          | Trusted proxy header carrying the current email, if available.                                 |
+| `AUTH_NAME_HEADER`                 | `X-Auth-Request-User`                           | Trusted proxy header carrying the current display name, if available.                          |
 
 All variables are optional at process startup. Configuration for persistence and authentication is
 introduced only when those modes are enabled.
@@ -98,6 +103,12 @@ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up scribeaid
 Run `scripts/smoke-postgres.sh` to build the backend, exercise a full migration
 downgrade/upgrade cycle and verify database readiness. The base `docker-compose.yml` continues to
 use local mode and does not start PostgreSQL.
+
+In `trusted_proxy` mode the application trusts the configured headers only from the proxy boundary.
+The stable identity key is `(issuer, subject value from AUTH_SUBJECT_HEADER)`, not email. The first authenticated
+request provisions an account, user and external identity; later requests update mutable profile
+fields without creating another account. `GET /api/auth/me` exposes the resolved generic identity
+context for smoke testing.
 
 ## Endpoints (selection)
 

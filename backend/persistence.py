@@ -6,12 +6,23 @@ from enum import Enum
 from typing import Callable, Iterator, Mapping, Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Engine, Uuid, create_engine, func, text
+from sqlalchemy import (
+    DateTime,
+    Engine,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    Uuid,
+    create_engine,
+    func,
+    text,
+)
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     Session,
     mapped_column,
+    relationship,
     sessionmaker,
 )
 
@@ -100,6 +111,55 @@ class Account(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    users: Mapped[list["User"]] = relationship(back_populates="account")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    account_id: Mapped[UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    email: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
+    display_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    account: Mapped[Account] = relationship(back_populates="users")
+    external_identities: Mapped[list["ExternalIdentity"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class ExternalIdentity(Base):
+    __tablename__ = "external_identities"
+    __table_args__ = (
+        UniqueConstraint("issuer", "subject", name="uq_external_identity_issuer_subject"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    issuer: Mapped[str] = mapped_column(String(2048), nullable=False)
+    subject: Mapped[str] = mapped_column(String(1024), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="external_identities")
 
 
 class Database:
@@ -118,6 +178,12 @@ class Database:
 
     def sessions_for(self, owner: "OwnerContext") -> "OwnerScopedSessionFactory":
         return OwnerScopedSessionFactory(self._session_factory, owner)
+
+    @contextmanager
+    def system_session(self) -> Iterator[Session]:
+        """Open a non-owner session for identity and account provisioning only."""
+        with self._session_factory.begin() as database_session:
+            yield database_session
 
     def is_ready(self) -> bool:
         with self.engine.connect() as connection:

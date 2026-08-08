@@ -41,4 +41,4 @@ testpaths = ["tests"]
 pythonpath = [".."]
 
 [tool.setuptools]
-py-modules = ["main", "persistence", "readiness"]
+py-modules = ["auth", "identity", "main", "persistence", "readiness"]
