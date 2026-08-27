@@ -31,10 +31,10 @@
     "shared-utils": "link:../utils"
   },
   "devDependencies": {
-    "@types/node": "^22.20.1",
+    "@types/node": "^26.2.0",
     "shared-config": "link:../config",
     "shared-types": "link:../types",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   }
 }
