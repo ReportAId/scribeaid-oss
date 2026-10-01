@@ -30,7 +30,7 @@
   "devDependencies": {
     "shared-config": "link:../config",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "codice-fiscale-js": "^2.3.23"
