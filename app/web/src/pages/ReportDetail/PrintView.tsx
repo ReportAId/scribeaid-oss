@@ -2,7 +2,8 @@ import { it } from "date-fns/locale";
 import { format } from "date-fns";
 import { useReportPrint } from "@/lib/queries/report-print";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
-import Markdown, { type MarkdownToJSX } from "markdown-to-jsx";
+// v9 deprecates the React code in the package root in favour of this subpath.
+import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
 import { cn } from "@/lib/utils";
 
 export function PrintView({ reportId }: { reportId: string }) {

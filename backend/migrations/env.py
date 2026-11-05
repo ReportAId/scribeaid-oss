@@ -8,7 +8,8 @@ from persistence import Base, StorageMode, StorageSettings
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep application loggers enabled when migrations run in-process (e.g. tests).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 settings = StorageSettings.from_env()
 if settings.mode is not StorageMode.POSTGRES or not settings.database_url:
