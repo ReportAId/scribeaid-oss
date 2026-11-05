@@ -1,5 +1,6 @@
 import os
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,8 +41,9 @@ class MeIntegrationTest(unittest.TestCase):
         command.upgrade(alembic, "head")
 
     def test_me_returns_the_current_owner(self) -> None:
+        subject = f"api-v1-me-{uuid.uuid4()}"
         headers = {
-            "X-Auth-Request-Subject": "api-v1-me-subject",
+            "X-Auth-Request-Subject": subject,
             "X-Auth-Request-Email": "me@example.test",
         }
         with TestClient(app) as client:
