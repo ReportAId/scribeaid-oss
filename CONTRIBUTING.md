@@ -58,7 +58,21 @@ make dev
    ```
 4. Open a pull request against `main` and fill in the template
 
-Keep pull requests focused — one concern per PR reviews far faster than a mixed bag.
+### Pull request size
+
+Every pull request must be **coherent** and **small**:
+
+- **One concern per PR.** A bug fix, a refactor and a feature are three PRs, even when they touch
+  the same file. Unrelated clean-ups go in their own PR.
+- **At most ~200 changed lines of code**, tests included. Lockfiles, generated files, migrations
+  produced by a tool and snapshots don't count. If a change is bigger, split it into a series of
+  PRs that each stand on their own: each one builds, passes CI and leaves `main` working. Preparatory
+  refactors land first, and new code may sit behind a disabled default until the last PR enables it.
+- **Say how a series fits together.** When a task spans several PRs, list the planned steps in the
+  first one and link back to it from the others.
+
+Small PRs get reviewed properly and merged quickly; large ones get skimmed. A PR that exceeds the
+limit without a clear reason will be asked to split.
 
 ## Code style
 
