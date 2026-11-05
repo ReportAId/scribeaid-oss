@@ -22,12 +22,14 @@ from openai import OpenAI
 import subprocess
 
 if __package__:
+    from .api import router as api_v1_router
     from .api_contracts import install_api_error_handlers
     from .auth import AuthMode, AuthSettings
     from .identity import CurrentIdentity, get_current_identity
     from .persistence import configure_persistence
     from .readiness import readiness_registry
 else:
+    from api import router as api_v1_router
     from api_contracts import install_api_error_handlers
     from auth import AuthMode, AuthSettings
     from identity import CurrentIdentity, get_current_identity
@@ -59,6 +61,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 install_api_error_handlers(app)
+app.include_router(api_v1_router)
 
 # Configurazione logging con livello forte per errori
 logging.basicConfig(
