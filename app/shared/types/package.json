@@ -13,7 +13,7 @@
   },
   "keywords": [],
   "author": "Lorenzo Rivosecchi",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {
     "@electron-toolkit/preload": "^3.0.2"

@@ -58,7 +58,21 @@ make dev
    ```
 4. Open a pull request against `main` and fill in the template
 
-Keep pull requests focused — one concern per PR reviews far faster than a mixed bag.
+### Pull request size
+
+Every pull request must be **coherent** and **small**:
+
+- **One concern per PR.** A bug fix, a refactor and a feature are three PRs, even when they touch
+  the same file. Unrelated clean-ups go in their own PR.
+- **At most ~200 changed lines of code**, tests included. Lockfiles, generated files, migrations
+  produced by a tool and snapshots don't count. If a change is bigger, split it into a series of
+  PRs that each stand on their own: each one builds, passes CI and leaves `main` working. Preparatory
+  refactors land first, and new code may sit behind a disabled default until the last PR enables it.
+- **Say how a series fits together.** When a task spans several PRs, list the planned steps in the
+  first one and link back to it from the others.
+
+Small PRs get reviewed properly and merged quickly; large ones get skimmed. A PR that exceeds the
+limit without a clear reason will be asked to split.
 
 ## Code style
 
@@ -81,6 +95,34 @@ fix(backend): handle empty transcription chunks
 docs: clarify the backend env vars
 ```
 
+## Using AI tools
+
+AI assistance is welcome here. Much of this codebase was written with it, so it would be odd to
+ask contributors not to. Use whatever tools help you: no disclosure required, no special label on
+your pull request, no separate review queue.
+
+Three conditions, none of them about the tool:
+
+**You are the author.** Whatever produced the diff, you are the one submitting it — you need to
+understand it, be able to explain why it works, and stand behind it in review. "That's what the
+model gave me" is not an answer to a review comment. If you cannot defend a change, do not open
+the pull request.
+
+**The bar does not move.** Tests, lint, typecheck and the conventions of the surrounding code
+apply exactly as they do to anything hand-written. Volume is not contribution: a large generated
+diff whose author cannot engage with the review will be closed.
+
+**Never put clinical data into an AI tool.** This is the one hard rule, and it is the reason this
+section exists. Pasting a real transcript, report, or recording into a chatbot or coding assistant
+discloses health data to a third party, whatever the tool's retention settings say. It is the same
+rule as the one [at the top of this document](#-clinical-data-the-one-rule-that-matters), applied
+to a channel that is easy to forget. Use the synthetic fixtures.
+
+On provenance: models can reproduce code they were trained on. If you recognise output as
+something you have seen in another project, check its licence before submitting it. The grant in
+[Licensing of contributions](#licensing-of-contributions) is something you make as the submitter,
+so it needs to be yours to make.
+
 ## Reporting bugs
 
 Open an issue using the bug report template. Include the version, platform, and reproduction
@@ -89,3 +131,13 @@ steps — and **redact any clinical content** from logs and screenshots before a
 ## Security issues
 
 Do not open a public issue. See [SECURITY.md](SECURITY.md).
+
+## Licensing of contributions
+
+ScribeAId is licensed under [AGPL-3.0](LICENSE). By opening a pull request you confirm that you wrote the
+contribution or otherwise have the right to submit it, and you grant the maintainers a perpetual,
+irrevocable, sublicensable licence to use it — including the right to distribute it under
+different terms in future releases.
+
+There is no form to sign and no bot to click through. If your employer owns your work, get their
+sign-off before contributing.

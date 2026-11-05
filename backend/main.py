@@ -2,24 +2,59 @@ import os
 import time
 import json
 import logging
-from typing import Any, Dict, List, Optional, Set
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Dict, List, Optional, Set
 
 from fastapi import (
+    Depends,
     FastAPI,
     File,
     UploadFile,
     Form,
+    Response,
     WebSocket,
     WebSocketDisconnect,
+    status,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from openai import OpenAI
 import subprocess
 
+if __package__:
+    from .auth import AuthMode, AuthSettings
+    from .identity import CurrentIdentity, get_current_identity
+    from .persistence import configure_persistence
+    from .readiness import readiness_registry
+else:
+    from auth import AuthMode, AuthSettings
+    from identity import CurrentIdentity, get_current_identity
+    from persistence import configure_persistence
+    from readiness import readiness_registry
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    persistence = configure_persistence(readiness_registry)
+    try:
+        auth_settings = AuthSettings.from_env()
+        if auth_settings.mode is AuthMode.TRUSTED_PROXY and persistence.database is None:
+            raise RuntimeError(
+                "STORAGE_MODE=postgres is required when AUTH_MODE=trusted_proxy"
+            )
+        application.state.persistence = persistence
+        application.state.auth_settings = auth_settings
+        yield
+    finally:
+        readiness_registry.unregister("database")
+        persistence.close()
+
 
 app = FastAPI(
-    title="ReportAId Backend", version="0.1.0", root_path=os.getenv("API_PREFIX", "")
+    title="ReportAId Backend",
+    version="0.1.0",
+    root_path=os.getenv("API_PREFIX", ""),
+    lifespan=lifespan,
 )
 
 # Configurazione logging con livello forte per errori
@@ -29,6 +64,71 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger("reportaid_backend")
+
+_OPERATIONAL_LOG_FIELDS = {
+    "accumulated_chars",
+    "audio_bytes",
+    "audio_duration",
+    "audio_format",
+    "cost",
+    "duration_ms",
+    "error_type",
+    "field_count",
+    "file_bytes",
+    "http_status",
+    "input_bytes",
+    "input_tokens",
+    "message_chars",
+    "message_count",
+    "model",
+    "operation",
+    "output_chars",
+    "output_tokens",
+    "processing_time",
+    "reason",
+    "section_count",
+    "session_cost",
+    "status",
+    "total_tokens",
+}
+
+_OPERATION_METRIC_NAMES = {
+    "Audio bytes": "audio_bytes",
+    "Campi analizzati": "field_count",
+    "Caratteri totali trascritti": "output_chars",
+    "Caratteri trascritti": "output_chars",
+    "Costo finale sessione": "session_cost",
+    "Costo sessione totale": "session_cost",
+    "Durata audio": "audio_duration",
+    "Durata elaborazione": "duration_ms",
+    "Durata stimata": "audio_duration",
+    "File size": "file_bytes",
+    "Input tokens": "input_tokens",
+    "Output tokens": "output_tokens",
+    "Tempo elaborazione": "processing_time",
+    "Total tokens": "total_tokens",
+}
+
+
+def _log_event(level: int, event: str, **fields: Any) -> None:
+    """Emit operational metadata without serializing request or response payloads."""
+    metadata = " ".join(
+        f"{key}={json.dumps(value, ensure_ascii=True)}"
+        for key, value in sorted(fields.items())
+        if key in _OPERATIONAL_LOG_FIELDS and value is not None
+    )
+    logger.log(level, "event=%s%s", event, f" {metadata}" if metadata else "")
+
+
+def _log_exception(event: str, error: Exception, **fields: Any) -> None:
+    response = getattr(error, "response", None)
+    _log_event(
+        logging.ERROR,
+        event,
+        error_type=type(error).__name__,
+        http_status=getattr(response, "status_code", None),
+        **fields,
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -295,14 +395,21 @@ def _calculate_transcription_cost(model: str, duration_seconds: float) -> float:
 def _log_operation_cost(
     operation: str, model: str, cost: float, additional_info: Dict[str, Any] = None
 ):
-    """Logga il costo di un'operazione OpenAI"""
+    """Log an operation's cost and non-payload usage metrics."""
     info = additional_info or {}
-    logger.info(f"💰 COSTO OPERAZIONE: {operation}")
-    logger.info(f"💰 Modello: {model}")
-    logger.info(f"💰 Costo: ${cost:.6f}")
-    for key, value in info.items():
-        logger.info(f"💰 {key}: {value}")
-    logger.info("💰 ------------------------")
+    metrics = {
+        field_name: info[label]
+        for label, field_name in _OPERATION_METRIC_NAMES.items()
+        if label in info
+    }
+    _log_event(
+        logging.INFO,
+        "operation_cost",
+        operation=operation,
+        model=model,
+        cost=round(cost, 6),
+        **metrics,
+    )
 
 
 def _responses_text(
@@ -356,16 +463,13 @@ def _responses_text(
         return content.strip() if content else ""
 
     except Exception as e:
-        # LOG FORTISSIMO per errori OpenAI
-        logger.error("🚨🚨🚨 ERRORE CRITICO OPENAI 🚨🚨🚨")
-        logger.error(f"❌ MODELLO: {model}")
-        logger.error(f"❌ ERRORE: {str(e)}")
-        logger.error(f"❌ TIPO ERRORE: {type(e).__name__}")
-        logger.error(f"❌ MESSAGGI: {len(messages)} messaggi")
-        if hasattr(e, "response"):
-            logger.error(f"❌ HTTP STATUS: {getattr(e.response, 'status_code', 'N/A')}")
-            logger.error(f"❌ HTTP RESPONSE: {getattr(e.response, 'text', 'N/A')}")
-        logger.error("🚨🚨🚨 FINE ERRORE CRITICO 🚨🚨🚨")
+        _log_exception(
+            "text_generation_failed",
+            e,
+            model=model,
+            message_count=len(messages),
+            operation=operation_name,
+        )
         return ""
 
 
@@ -446,7 +550,12 @@ def _structured_completion(
                         )
                         return parsed_response
                 except Exception as parse_error:
-                    logger.debug(f"Manual parsing failed: {parse_error}")
+                    _log_event(
+                        logging.DEBUG,
+                        "structured_response_fallback_parse_failed",
+                        error_type=type(parse_error).__name__,
+                        operation=operation_name,
+                    )
 
             # Return empty instance with default values for required fields
             if response_model == StructuredMedicalReport:
@@ -468,15 +577,13 @@ def _structured_completion(
         return parsed_response
 
     except Exception as e:
-        logger.error("🚨🚨🚨 ERRORE CRITICO OPENAI (Structured) 🚨🚨🚨")
-        logger.error(f"❌ MODELLO: {model}")
-        logger.error(f"❌ ERRORE: {str(e)}")
-        logger.error(f"❌ TIPO ERRORE: {type(e).__name__}")
-        logger.error(f"❌ MESSAGGI: {len(messages)} messaggi")
-        if hasattr(e, "response"):
-            logger.error(f"❌ HTTP STATUS: {getattr(e.response, 'status_code', 'N/A')}")
-            logger.error(f"❌ HTTP RESPONSE: {getattr(e.response, 'text', 'N/A')}")
-        logger.error("🚨🚨🚨 FINE ERRORE CRITICO 🚨🚨🚨")
+        _log_exception(
+            "structured_generation_failed",
+            e,
+            model=model,
+            message_count=len(messages),
+            operation=operation_name,
+        )
         # Return empty instance with default values for required fields
         if response_model == StructuredMedicalReport:
             # Create default sections to satisfy the min_length requirement
@@ -564,21 +671,21 @@ def _responses_json(
         return json.loads(content)
 
     except json.JSONDecodeError as e:
-        logger.error(f"🚨 JSON parsing error in {operation_name}: {str(e)}")
-        logger.error(
-            f"❌ Raw content: {content[:500] if 'content' in locals() else 'N/A'}"
+        _log_exception(
+            "json_response_parse_failed",
+            e,
+            model=model,
+            operation=operation_name,
         )
         return {}
     except Exception as e:
-        logger.error("🚨🚨🚨 ERRORE CRITICO OPENAI (Structured) 🚨🚨🚨")
-        logger.error(f"❌ MODELLO: {model}")
-        logger.error(f"❌ ERRORE: {str(e)}")
-        logger.error(f"❌ TIPO ERRORE: {type(e).__name__}")
-        logger.error(f"❌ MESSAGGI: {len(messages)} messaggi")
-        if hasattr(e, "response"):
-            logger.error(f"❌ HTTP STATUS: {getattr(e.response, 'status_code', 'N/A')}")
-            logger.error(f"❌ HTTP RESPONSE: {getattr(e.response, 'text', 'N/A')}")
-        logger.error("🚨🚨🚨 FINE ERRORE CRITICO 🚨🚨🚨")
+        _log_exception(
+            "json_generation_failed",
+            e,
+            model=model,
+            message_count=len(messages),
+            operation=operation_name,
+        )
         return {}
 
 
@@ -635,7 +742,7 @@ def test_connection() -> Dict[str, Any]:
 
         return {"success": True, "message": "Connessione riuscita"}
     except Exception as e:
-        logger.error(f"🚨 Test di connessione fallito: {e}")
+        _log_exception("connection_test_failed", e, model=_DEFAULT_MODEL)
         return {"success": False, "error": str(e)}
 
 
@@ -662,10 +769,6 @@ async def transcribe_audio(
     if not client:
         return {"error": "Client OpenAI non inizializzato. Chiave API mancante."}
     try:
-        # Debug logging
-        print(f"Transcribing audio file: {file.filename}")
-        print(f"Language parameter: '{language}' (type: {type(language)})")
-
         # Validate and clean language parameter
         if isinstance(language, str) and language.strip():
             clean_language = language.strip()
@@ -675,11 +778,14 @@ async def transcribe_audio(
         else:
             clean_language = "it"  # default fallback
 
-        print(f"Using language: '{clean_language}'")
-
         start = time.time()
         file_content = await file.read()
-        print(f"File size: {len(file_content)} bytes")
+        _log_event(
+            logging.INFO,
+            "audio_transcription_started",
+            model=_TRANSCRIPTION_MODEL,
+            input_bytes=len(file_content),
+        )
 
         transcription_kwargs = {
             "model": _TRANSCRIPTION_MODEL,
@@ -696,11 +802,9 @@ async def transcribe_audio(
         result = client.audio.transcriptions.create(**transcription_kwargs)
         text = (result.text or "").strip()
 
-        print(f"Transcription result: '{text[:100]}...' ({len(text)} chars)")
-
         if text in WHISPER_HALLUCINATIONS:
             text = ""
-            print("Detected hallucination, returning empty text")
+            _log_event(logging.INFO, "audio_transcription_filtered", reason="hallucination")
 
         duration_ms = int((time.time() - start) * 1000)
         duration_seconds = duration_ms / 1000
@@ -721,11 +825,18 @@ async def transcribe_audio(
             },
         )
 
-        print(f"Transcription completed in {duration_ms}ms")
+        _log_event(
+            logging.INFO,
+            "audio_transcription_completed",
+            model=_TRANSCRIPTION_MODEL,
+            status="success",
+            duration_ms=duration_ms,
+            output_chars=len(text),
+        )
 
         return {"text": text, "duration_ms": duration_ms}
     except Exception as e:
-        print(f"Transcription error: {e}")
+        _log_exception("audio_transcription_failed", e, model=_TRANSCRIPTION_MODEL)
         return {"error": f"Trascrizione fallita: {e}"}
 
 
@@ -733,13 +844,13 @@ async def transcribe_audio(
 @app.websocket("/transcribe")
 @app.websocket("/ws/transcribe")
 async def websocket_transcribe(websocket: WebSocket):
-    print("🔌 WebSocket connection attempt...")
+    _log_event(logging.INFO, "transcription_websocket_connecting")
     await websocket.accept()
-    print("✅ WebSocket connection accepted")
+    _log_event(logging.INFO, "transcription_websocket_connected")
 
     client = _transcription_client()
     if not client:
-        print("❌ OpenAI client not initialized")
+        _log_event(logging.ERROR, "transcription_websocket_unavailable")
         await websocket.send_text(
             json.dumps({"error": "OpenAI client not initialized"})
         )
@@ -748,28 +859,28 @@ async def websocket_transcribe(websocket: WebSocket):
 
     accumulated_text = ""
     total_session_cost = 0.0
-    print("🎯 WebSocket ready for streaming transcription")
+    _log_event(logging.INFO, "transcription_websocket_ready")
 
     try:
         while True:
-            print("👂 Waiting for WebSocket message...")
             # Receive audio data from client
             message = await websocket.receive_text()
-            print(f"📨 Received WebSocket message: {len(message)} chars")
 
             try:
                 data = json.loads(message)
-                print(f"📋 Parsed message type: {data.get('type')}")
             except json.JSONDecodeError as e:
-                print(f"❌ JSON parse error: {e}")
+                _log_event(
+                    logging.WARNING,
+                    "transcription_websocket_message_rejected",
+                    error_type=type(e).__name__,
+                    message_chars=len(message),
+                )
                 continue
 
             if data.get("type") == "audio_chunk":
-                print("🎵 Processing audio chunk...")
                 # Process audio chunk for transcription
                 audio_data = data.get("audio")
                 if audio_data:
-                    print(f"🎤 Audio data size: {len(audio_data)} chars (base64)")
                     try:
                         # Note: For real streaming, you'd need to implement
                         # audio buffering and streaming transcription
@@ -779,9 +890,7 @@ async def websocket_transcribe(websocket: WebSocket):
                         import tempfile
                         import base64
 
-                        print("🔄 Decoding base64 audio...")
                         audio_bytes = base64.b64decode(audio_data)
-                        print(f"📦 Decoded audio size: {len(audio_bytes)} bytes")
 
                         # Determine file extension from MIME (if provided by client)
                         mime = str(data.get("mime") or "").lower()
@@ -792,8 +901,12 @@ async def websocket_transcribe(websocket: WebSocket):
                             ext = ".m4a"
                         elif "mp3" in mime or "mpeg" in mime or "mpga" in mime:
                             ext = ".mp3"
-                        print(
-                            f"🧾 Detected MIME: '{mime or 'unknown'}' -> using extension '{ext}'"
+                        audio_format = ext.removeprefix(".")
+                        _log_event(
+                            logging.INFO,
+                            "transcription_chunk_received",
+                            input_bytes=len(audio_bytes),
+                            audio_format=audio_format,
                         )
 
                         with tempfile.NamedTemporaryFile(
@@ -802,7 +915,6 @@ async def websocket_transcribe(websocket: WebSocket):
                             tmp_file.write(audio_bytes)
                             tmp_file.flush()
                             input_path = tmp_file.name
-                            print(f"💾 Saved temp file: {input_path}")
 
                         # If not WAV, transcode to 16kHz mono WAV for maximum compatibility
                         to_cleanup_paths = [input_path]
@@ -813,9 +925,6 @@ async def websocket_transcribe(websocket: WebSocket):
                                     suffix=".wav", delete=False
                                 ) as out_wav:
                                     out_path = out_wav.name
-                                print(
-                                    f"🎛️ Converting to WAV via ffmpeg: {input_path} -> {out_path}"
-                                )
                                 cmd = [
                                     "ffmpeg",
                                     "-hide_banner",
@@ -835,17 +944,16 @@ async def websocket_transcribe(websocket: WebSocket):
                                 subprocess.run(cmd, check=True)
                                 transcribe_path = out_path
                                 to_cleanup_paths.append(out_path)
-                                print("✅ Conversion successful")
                             except Exception as conv_err:
-                                print(
-                                    f"❌ ffmpeg conversion failed, proceeding with original file: {conv_err}"
+                                _log_event(
+                                    logging.WARNING,
+                                    "audio_transcoding_failed",
+                                    error_type=type(conv_err).__name__,
+                                    audio_format=audio_format,
                                 )
                                 transcribe_path = input_path
 
                         # Transcribe the chunk
-                        print(
-                            f"🤖 Calling OpenAI transcription model {_TRANSCRIPTION_MODEL}..."
-                        )
                         chunk_start_time = time.time()
                         with open(transcribe_path, "rb") as f:
                             transcription_kwargs = {
@@ -889,19 +997,18 @@ async def websocket_transcribe(websocket: WebSocket):
                                 try:
                                     os.unlink(p)
                                 except Exception as ce:
-                                    print(f"Cleanup failed for {p}: {ce}")
-                            print("🗑️ Temp files cleaned up")
+                                    _log_event(
+                                        logging.WARNING,
+                                        "temporary_audio_cleanup_failed",
+                                        error_type=type(ce).__name__,
+                                    )
 
                             chunk_text = (result.text or "").strip()
-                            print(f"📝 Transcription result: '{chunk_text[:50]}...'")
 
                             if chunk_text and chunk_text not in WHISPER_HALLUCINATIONS:
                                 accumulated_text += (
                                     " " if accumulated_text else ""
                                 ) + chunk_text
-                                print(
-                                    f"📚 Accumulated text length: {len(accumulated_text)} chars"
-                                )
 
                                 # Send transcription update to client
                                 response = {
@@ -909,13 +1016,28 @@ async def websocket_transcribe(websocket: WebSocket):
                                     "text": chunk_text,
                                     "accumulated": accumulated_text,
                                 }
-                                print(f"📤 Sending response: {response}")
+                                _log_event(
+                                    logging.INFO,
+                                    "transcription_chunk_completed",
+                                    model=_TRANSCRIPTION_MODEL,
+                                    duration_ms=int(processing_time * 1000),
+                                    output_chars=len(chunk_text),
+                                    accumulated_chars=len(accumulated_text),
+                                )
                                 await websocket.send_text(json.dumps(response))
                             else:
-                                print("⚠️ Empty transcription or hallucination detected")
+                                _log_event(
+                                    logging.INFO,
+                                    "transcription_chunk_filtered",
+                                    reason="empty_or_hallucination",
+                                )
 
                     except Exception as e:
-                        print(f"❌ Audio processing error: {e}")
+                        _log_exception(
+                            "transcription_chunk_failed",
+                            e,
+                            model=_TRANSCRIPTION_MODEL,
+                        )
                         await websocket.send_text(
                             json.dumps(
                                 {
@@ -926,7 +1048,6 @@ async def websocket_transcribe(websocket: WebSocket):
                         )
 
             elif data.get("type") == "stop":
-                print("🛑 Stop message received")
                 # Send final accumulated transcription
                 # Log del costo totale della sessione
                 _log_operation_cost(
@@ -943,20 +1064,25 @@ async def websocket_transcribe(websocket: WebSocket):
                     "type": "final_transcription",
                     "text": accumulated_text,
                 }
-                print(f"🏁 Sending final transcription: {len(accumulated_text)} chars")
+                _log_event(
+                    logging.INFO,
+                    "transcription_websocket_completed",
+                    status="success",
+                    output_chars=len(accumulated_text),
+                )
                 await websocket.send_text(json.dumps(final_response))
                 break
 
     except WebSocketDisconnect:
-        print("🔌 WebSocket disconnected by client")
+        _log_event(logging.INFO, "transcription_websocket_disconnected")
     except Exception as e:
-        print(f"❌ WebSocket error: {e}")
+        _log_exception("transcription_websocket_failed", e)
         try:
             await websocket.send_text(json.dumps({"type": "error", "message": str(e)}))
         except Exception:
-            print("Could not send error message - connection closed")
+            _log_event(logging.WARNING, "transcription_websocket_error_send_failed")
     finally:
-        print("🧹 Cleaning up WebSocket connection")
+        _log_event(logging.INFO, "transcription_websocket_closing")
         try:
             await websocket.close()
         except Exception:
@@ -1091,6 +1217,14 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
             "Nessun template di sezioni fornito per la generazione del report"
         )
 
+    started_at = time.monotonic()
+    _log_event(
+        logging.INFO,
+        "report_generation_started",
+        model=_REPORT_MODEL,
+        section_count=len(req.customTemplate),
+    )
+
     # --- Medical relevance check (lightweight, fast model) ---
     relevance_check = _responses_text(
         client,
@@ -1119,7 +1253,14 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
     )
 
     if relevance_check.strip().upper().startswith("NO"):
-        logger.info("Trascrizione non medica rilevata, referto non generato.")
+        _log_event(
+            logging.INFO,
+            "report_generation_completed",
+            model=_REPORT_MODEL,
+            status="not_medical",
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+            section_count=0,
+        )
         return {
             "is_medical": False,
             "message": (
@@ -1279,6 +1420,15 @@ TRASCRIZIONE DELLA VISITA:
 
     report_content = json.dumps(final_sections, ensure_ascii=False)
 
+    _log_event(
+        logging.INFO,
+        "report_generation_completed",
+        model=_REPORT_MODEL,
+        status="success",
+        duration_ms=int((time.monotonic() - started_at) * 1000),
+        section_count=len(final_sections),
+    )
+
     return {"report": report_content, "sections": final_sections}
 
 
@@ -1391,7 +1541,7 @@ async def process_audio(
                 "report": json.dumps(default_sections, ensure_ascii=False),
                 "sections": default_sections,
             }
-            print(f"Report generation failed: {e}")
+            _log_exception("audio_report_generation_failed", e)
 
         try:
             structured = extract_structured_data(
@@ -1401,7 +1551,7 @@ async def process_audio(
             )
         except Exception as e:
             structured = {}
-            print(f"Structured data extraction failed: {e}")
+            _log_exception("audio_structured_data_extraction_failed", e)
 
         sections = report.get("sections") if isinstance(report, dict) else None
         if not isinstance(sections, list):
@@ -1418,7 +1568,7 @@ async def process_audio(
             "structured_data": structured,
         }
     except Exception as e:
-        print(f"Audio processing error: {e}")
+        _log_exception("audio_processing_failed", e)
         return {"error": str(e)}
 
 
@@ -1657,7 +1807,11 @@ def patient_summary(req: PatientSummaryRequest) -> Dict[str, Any]:
         if "summary" not in parsed or "primaryConditions" not in parsed:
             raise ValueError("Missing required fields")
     except Exception as e:
-        print(f"JSON parsing failed for patient summary: {e}, raw text: {text}")
+        _log_event(
+            logging.WARNING,
+            "patient_summary_parse_failed",
+            error_type=type(e).__name__,
+        )
         # Try to parse manually from structured text
         lines = (text or "").strip().split("\n")
         summary_text = ""
@@ -1927,13 +2081,11 @@ Return your response as a JSON object with this structure:
                 return result
             else:
                 # Fallback: return empty mappings
-                logger.warning(
-                    f"Failed to parse AI mapping response: {result_text[:200]}"
-                )
+                _log_event(logging.WARNING, "field_mapping_response_parse_failed")
                 return {"mappings": []}
 
     except Exception as e:
-        logger.error(f"Error in AI field mapping: {e}")
+        _log_exception("field_mapping_failed", e)
         return {"mappings": []}
 
 
@@ -1943,14 +2095,48 @@ def root() -> Dict[str, Any]:
     return {"status": "ok"}
 
 
+@app.get("/auth/me")
+@app.get("/api/auth/me")
+def auth_me(
+    identity: Optional[CurrentIdentity] = Depends(get_current_identity),
+) -> Dict[str, Any]:
+    if identity is None:
+        return {"authenticated": False}
+    return {
+        "authenticated": True,
+        "user_id": str(identity.user_id),
+        "account_id": str(identity.account_id),
+        "issuer": identity.issuer,
+        "subject": identity.subject,
+        "email": identity.email,
+        "display_name": identity.display_name,
+    }
+
+
 @app.get("/health")
 @app.get("/api/health")
 def health_check() -> Dict[str, Any]:
-    """Health check endpoint for monitoring and load balancers"""
+    """Cheap process liveness check with no external dependencies."""
     return {
         "status": "healthy",
         "service": "ReportAId Backend",
         "version": "0.1.0",
         "timestamp": time.time(),
         "root_path": os.getenv("API_PREFIX", ""),
+    }
+
+
+@app.get("/ready")
+@app.get("/api/ready")
+def readiness_check(response: Response) -> Dict[str, Any]:
+    """Report whether configured runtime dependencies can serve traffic."""
+    checks = readiness_registry.evaluate()
+    is_ready = all(result == "ready" for result in checks.values())
+    if not is_ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {
+        "status": "ready" if is_ready else "not_ready",
+        "service": "ReportAId Backend",
+        "version": "0.1.0",
+        "checks": checks,
     }

@@ -33,8 +33,8 @@ export const newReportMutationOptions = mutationOptions({
       }),
     ]);
   },
-  onError: (error) => {
-    console.error("Error creating new report:", error);
+  onError: () => {
+    console.error("Error creating new report");
   },
 });
 

@@ -3,6 +3,7 @@ import type {
   IReportProvider,
   ReportData,
 } from "shared-types";
+import { resolveApiBaseUrl } from "../backend-url";
 
 export class ReportProcessor implements IReportProcessor {
   async createPdf(_: ReportData): Promise<Uint8Array> {
@@ -13,7 +14,7 @@ export class ReportProcessor implements IReportProcessor {
 
 export class ReportProvider implements IReportProvider {
   private backendUrl(endpoint: `/${string}`) {
-    return __API_URL__ + endpoint;
+    return resolveApiBaseUrl() + endpoint;
   }
 
   async generateReport(input: { transcription: string; doctorNotes?: string }) {

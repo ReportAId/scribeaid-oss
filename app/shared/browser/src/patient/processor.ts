@@ -1,5 +1,6 @@
 import { IPatientProcessor, PatientData, ReportData } from "shared-types";
 import z from "zod";
+import { resolveApiBaseUrl } from "../backend-url";
 import { Logger } from "../logger";
 
 export class PatientProcessor implements IPatientProcessor {
@@ -16,7 +17,7 @@ export class PatientProcessor implements IPatientProcessor {
   }
 
   private backendUrl(endpoint: `/${string}`) {
-    return __API_URL__ + endpoint;
+    return resolveApiBaseUrl() + endpoint;
   }
 
   private reportContentToString(report: ReportData): string {
@@ -33,7 +34,9 @@ export class PatientProcessor implements IPatientProcessor {
     patient: PatientData;
     reports: ReportData[];
   }): Promise<{ summary: string; pathologies: string[] }> {
-    this.logger.info("Generating patient summary with input:", input);
+    this.logger.info("Generating patient summary", {
+      reportCount: input.reports.length,
+    });
 
     const reports = input.reports.map((report) => ({
       date: report.createdAt,
@@ -59,8 +62,6 @@ export class PatientProcessor implements IPatientProcessor {
       reports: { date: string; content: string }[];
     };
 
-    this.logger.debug("Request body for summary generation:", body);
-
     const res = await fetch(this.backendUrl("/patient/summary"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -68,8 +69,10 @@ export class PatientProcessor implements IPatientProcessor {
     });
     if (!res.ok) throw new Error("Failed to generate patient summary");
     const data: unknown = await res.json();
-    this.logger.debug("Response from summary generation:", data);
     const parsed = this.schemas.summary.parse(data);
+    this.logger.info("Patient summary generated", {
+      pathologyCount: parsed.primaryConditions.length,
+    });
     return {
       summary: parsed.summary,
       pathologies: parsed.primaryConditions,

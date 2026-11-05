@@ -6,6 +6,28 @@ generates a structured medical report that the clinician reviews and edits befor
 It runs as a web application or as a desktop app, backed by a Python transcription and
 report-generation service.
 
+## Why ScribeAId
+
+**Modular — take only the parts you need.** The web app, the desktop shell, the backend and the
+transcription service are separate components behind stable interfaces. Run the whole thing, or
+use the backend on its own as a report-generation API, or run [`asr/`](asr/) by itself as a
+drop-in OpenAI-compatible transcription endpoint for a product that has nothing to do with this
+one.
+
+**Installable on-premise.** The clients, the backend and speech-to-text all run on your own
+hardware, and with self-hosted transcription the consultation audio never leaves your
+infrastructure. Report generation is the one component you point somewhere else, and you choose
+where — see [Data sovereignty](#data-sovereignty).
+
+**Near real-time.** Audio streams to the backend in chunks over a websocket and comes back as text
+while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
+so the transcript is ready when the consultation ends rather than minutes later.
+
+**Open source throughout.** Every component here is open: the code under AGPL-3.0, and the speech
+recognition model published openly on Hugging Face under the same licence rather than hidden
+behind an API. No trial tier, no per-seat licence, no vendor holding your clinical data. The
+single dependency you supply yourself is the LLM used for report generation.
+
 ## How it works
 
 ```mermaid
@@ -40,12 +62,12 @@ Speech-to-text does not have to run on a hosted API. We trained and released
 **[ReportAId/medwhisper-large-v3-ita](https://huggingface.co/ReportAId/medwhisper-large-v3-ita)**,
 an Italian speech recognition model fine-tuned for clinical language:
 
-| | |
-| --- | --- |
-| Base model | `openai/whisper-large-v3-turbo` (0.8B parameters) |
-| Word Error Rate | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction |
-| Throughput | 50–70% of input duration on CPU, so near real-time |
-| Licence | AGPL-3.0 (the weights; this repository's code is MIT) |
+|                   |                                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Base model        | `openai/whisper-large-v3-turbo` (0.8B parameters)                                                                                      |
+| Word Error Rate   | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction                                  |
+| Throughput        | 50–70% of input duration on CPU, so near real-time                                                                                     |
+| Licence           | AGPL-3.0, the same as this repository                                                                                                  |
 | CTranslate2 build | [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2), ~2× faster via faster-whisper |
 
 Running it yourself keeps consultation audio — the most sensitive asset in the system — inside
@@ -53,14 +75,14 @@ your own infrastructure. See [Running transcription locally](#running-transcript
 
 ## Repository layout
 
-| Path | What it is |
-| --- | --- |
-| `app/web` | The frontend — runs in a browser or inside Electron |
-| `app/desktop` | Electron shell hosting the web app with Node API access |
-| `app/shared/*` | Types and service classes shared across platforms |
-| `backend` | FastAPI service: transcription and report generation |
-| `asr` | Optional self-hosted speech-to-text server for MedWhisper |
-| `docs` | Deployment, Docker, and privacy documentation |
+| Path           | What it is                                                |
+| -------------- | --------------------------------------------------------- |
+| `app/web`      | The frontend — runs in a browser or inside Electron       |
+| `app/desktop`  | Electron shell hosting the web app with Node API access   |
+| `app/shared/*` | Types and service classes shared across platforms         |
+| `backend`      | FastAPI service: transcription and report generation      |
+| `asr`          | Optional self-hosted speech-to-text server for MedWhisper |
+| `docs`         | Deployment, Docker, and privacy documentation             |
 
 ## Requirements
 
@@ -106,17 +128,18 @@ recordings, reports, or patient databases** — see [CONTRIBUTING.md](CONTRIBUTI
 
 All settings are environment variables; see [.env.example](.env.example) for the full list.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `OPENAI_API_KEY` | — | **Required.** Provider credentials |
-| `OPENAI_MODEL` | `gpt-4.1` | General-purpose model |
-| `OPENAI_REPORT_MODEL` | `gpt-5` | Report generation |
-| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe` | Speech-to-text |
-| `OPENAI_BASE_URL` | unset | Send report generation to another OpenAI-compatible endpoint |
-| `TRANSCRIPTION_BASE_URL` | unset | Send speech-to-text elsewhere — see below |
-| `TRANSCRIPTION_API_KEY` | unset | Credentials for that server, if it wants any |
-| `API_URL` | `http://localhost:8099` | Backend URL used by the frontend |
-| `WEBSOCKET_URL` | `ws://localhost:8099` | Streaming transcription socket |
+| Variable                     | Default                 | Purpose                                                                            |
+| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`             | unset                   | Required by text-generation endpoints; not required to start the service or probes |
+| `OPENAI_MODEL`               | `gpt-4.1`               | General-purpose model                                                              |
+| `OPENAI_REPORT_MODEL`        | `gpt-5`                 | Report generation                                                                  |
+| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe`     | Speech-to-text                                                                     |
+| `OPENAI_BASE_URL`            | unset                   | Send report generation to another OpenAI-compatible endpoint                       |
+| `TRANSCRIPTION_BASE_URL`     | unset                   | Send speech-to-text elsewhere — see below                                          |
+| `TRANSCRIPTION_API_KEY`      | unset                   | Credentials for that server, if it wants any                                       |
+| `API_URL`                    | same-origin `/api`      | Optional frontend build-time backend override                                      |
+| `WEBSOCKET_URL`              | same-origin `/ws`       | Optional frontend build-time WebSocket override                                    |
+| `DEV_BACKEND_URL`            | `http://localhost:8099` | Backend target used by the Vite development proxy                                  |
 
 ### Data sovereignty
 
@@ -145,6 +168,13 @@ a lawful basis for the transfer if any processing happens outside the EEA, and w
 confirmation that your data is excluded from model training. Regional hosting alone does not
 give you those.
 
+One constraint to know before planning a fully air-gapped install: report generation uses the
+Responses API with structured outputs (`client.responses.parse`). OpenAI and Azure OpenAI
+implement it; general-purpose local servers such as vLLM, llama.cpp and Ollama currently do not,
+so pointing `OPENAI_BASE_URL` at an open-weights model on your own hardware needs a gateway that
+implements Responses, or a change to the backend to fall back to chat completions with JSON
+schema. Transcription has no such constraint and is fully self-hostable today.
+
 ### Running transcription locally
 
 The [`asr/`](asr/) service in this repository hosts MedWhisper behind an OpenAI-compatible
@@ -168,7 +198,7 @@ OPENAI_TRANSCRIPTION_MODEL=ReportAId/medwhisper-large-v3-ita-ct2
 With Docker, the service is behind an opt-in profile so the default stack stays light:
 
 ```bash
-TRANSCRIPTION_BASE_URL=http://reportscribe-asr:8000/v1 docker compose --profile local-asr up -d
+TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up --build -d
 ```
 
 What this does and does not change:
@@ -186,11 +216,18 @@ at; leave both unset and everything goes to OpenAI exactly as before.
 
 ## Deployment
 
-Container images are published to GHCR and orchestrated with Compose:
+The default Compose stack builds the generic web and backend images locally, then exposes them on
+one origin through a small Nginx gateway:
 
 ```bash
-docker compose up -d
+docker compose up --build -d
+open http://localhost:3000
 ```
+
+No hosted URL is baked into these images. The gateway routes `/api` and `/ws` to the backend and
+all other paths to the web container. Run the repeatable smoke test with `make smoke-compose`; it
+uses isolated ports, verifies the web and health endpoint, checks the browser's WebSocket URL, and
+then removes the test stack.
 
 See [docs/deployment.md](docs/deployment.md) and [docs/docker.md](docs/docker.md).
 
@@ -200,6 +237,23 @@ Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBU
 development workflow and the rules on handling clinical data. Security issues go to
 [SECURITY.md](SECURITY.md) — please do not open a public issue for those.
 
+## Support and consulting
+
+For commercial support, deployment help, or consulting on running ScribeAId in a clinical setting:
+**scribeaid@reportaid.ai**
+
+Questions about using the project are better off as a GitHub issue or discussion, where the
+answers stay searchable for everyone else.
+
 ## License
 
-See [LICENSE](LICENSE).
+Copyright (C) 2026 ReportAId. Licensed under the GNU Affero General Public License v3.0 —
+see [LICENSE](LICENSE).
+
+AGPL extends copyleft to network use: if you run a modified ScribeAId as a service that other
+people interact with, you have to offer those users the source of your modified version. Running
+it unmodified, or modifying it for use inside your own organisation without offering it as a
+service to others, does not trigger that.
+
+If AGPL does not work for your situation — a common one is an EHR vendor integrating ScribeAId
+into a proprietary product — a commercial licence is available: **scribeaid@reportaid.ai**.

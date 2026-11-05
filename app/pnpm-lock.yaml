@@ -101,6 +101,9 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.1
       shared-config:
         specifier: link:../config
         version: link:../config
@@ -126,6 +129,9 @@ importers:
         specifier: link:../utils
         version: link:../utils
     devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.1
       shared-config:
         specifier: link:../config
         version: link:../config

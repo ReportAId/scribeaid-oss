@@ -1,4 +1,5 @@
 import { IReportProvider, ReportSection, TemplateSection } from "shared-types";
+import { resolveApiBaseUrl } from "../backend-url";
 
 export class NotMedicalContentError extends Error {
   constructor(public readonly detail: string) {
@@ -9,7 +10,7 @@ export class NotMedicalContentError extends Error {
 
 export class ReportProvider implements IReportProvider {
   private backendUrl(endpoint: `/${string}`) {
-    return __API_URL__ + endpoint;
+    return resolveApiBaseUrl() + endpoint;
   }
 
   async generateReport(input: {

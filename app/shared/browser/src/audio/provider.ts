@@ -98,7 +98,9 @@ export class AudioProvider implements IAudioProvider {
 
     // We need ondataavailable to get the blob, but we'll only process it on stop
     this.recorder.ondataavailable = (event) => {
-      this.logger.debug("Data available from recorder:", event);
+      this.logger.debug("Data available from recorder", {
+        bytes: event.data.size,
+      });
       if (event.data && event.data.size > 0) {
         // Store the blob for processing when recording stops
         this.accumulatedChunks = [event.data];
@@ -165,8 +167,8 @@ export class AudioProvider implements IAudioProvider {
       );
       // Send the individual 5-second WebM chunk
       this.chunkListeners.forEach((callback) => callback(base64, mime));
-    } catch (error) {
-      this.logger.error("Failed to encode and send audio chunk:", error);
+    } catch {
+      this.logger.error("Failed to encode and send audio chunk");
     }
   }
 

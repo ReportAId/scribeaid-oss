@@ -21,7 +21,6 @@ export class ConfigRepository implements IConfigRepository {
     // browser side implementation
     // Use localStorage to get config
     const item = localStorage.getItem(this.storageKey);
-    console.log("Retrieved item from storage:", item);
     const parsed = item ? JSON.parse(item) : null;
     if (parsed !== null) {
       try {
@@ -30,8 +29,8 @@ export class ConfigRepository implements IConfigRepository {
           ...config,
           isConfigured: true,
         };
-      } catch (e) {
-        console.warn("Invalid config in storage, returning default", e);
+      } catch {
+        console.warn("Invalid config in storage, returning default");
       }
     }
     return {

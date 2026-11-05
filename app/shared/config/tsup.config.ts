@@ -1,11 +1,11 @@
 import { defineConfig, type Options } from "tsup";
 
-const WEBSOCKET_URL = process.env.WEBSOCKET_URL ?? "ws://localhost:8099";
-const API_URL = process.env.API_URL ?? "http://localhost:8099";
+const WEBSOCKET_URL = process.env.WEBSOCKET_URL ?? "";
+const API_URL = process.env.API_URL ?? "";
 
 const define = {
-  __WEBSOCKET_URL__: `'${WEBSOCKET_URL}'`,
-  __API_URL__: `'${API_URL}'`,
+  __WEBSOCKET_URL__: JSON.stringify(WEBSOCKET_URL),
+  __API_URL__: JSON.stringify(API_URL),
 };
 
 export const browserConfig: Options = {
