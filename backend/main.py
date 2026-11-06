@@ -1255,8 +1255,8 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
         _log_event(
             logging.INFO,
             "visit_check_completed",
-            verdict=visit_check.verdict,
-            error=visit_check.error,
+            status=visit_check.verdict,
+            error_type=visit_check.error,
         )
         if visit_check.verdict in (
             visit_guard.NOT_VISIT,
