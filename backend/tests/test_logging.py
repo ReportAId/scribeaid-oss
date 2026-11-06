@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from backend.visit_guard import VisitCheck
+
 from backend.main import (
     MedicalReportSection,
     StructuredMedicalReport,
@@ -88,7 +90,7 @@ class TestClinicalPayloadLogging(unittest.TestCase):
         }
 
         with patch("backend.main._client", return_value=object()), patch(
-            "backend.main._responses_text", return_value="SI"
+            "backend.main.visit_guard.check_visit", return_value=VisitCheck("visit", "")
         ), patch(
             "backend.main._structured_completion", return_value=generated_report
         ), self.assertLogs("reportaid_backend", level=logging.INFO) as captured:

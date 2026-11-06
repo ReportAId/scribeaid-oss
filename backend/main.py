@@ -28,6 +28,7 @@ if __package__:
     from .identity import CurrentIdentity, get_current_identity
     from .persistence import configure_persistence
     from .readiness import readiness_registry
+    from . import visit_guard
 else:
     from api import router as api_v1_router
     from api_contracts import install_api_error_handlers
@@ -35,6 +36,7 @@ else:
     from identity import CurrentIdentity, get_current_identity
     from persistence import configure_persistence
     from readiness import readiness_registry
+    import visit_guard
 
 
 @asynccontextmanager
@@ -160,6 +162,8 @@ class ReportRequest(BaseModel):
     transcriptionText: str
     doctorNotes: Optional[str] = None
     customTemplate: Optional[List[Dict[str, Any]]] = None  # Template sections custom per il report
+    # The doctor chose to go on after an "uncertain" or "check_failed" visit check.
+    confirmed: bool = False
 
 
 class SummarizeRequest(BaseModel):
@@ -304,6 +308,7 @@ _TRANSCRIPTION_MODEL: str = os.getenv(
 )
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
 _REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT", "low")
+_VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL", "gpt-4.1-mini")
 
 # Speech-to-text can be pointed at any server exposing an OpenAI-compatible
 # /v1/audio/transcriptions endpoint — for instance a local deployment of
@@ -1231,52 +1236,44 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
         section_count=len(req.customTemplate),
     )
 
-    # --- Medical relevance check (lightweight, fast model) ---
-    relevance_check = _responses_text(
-        client,
-        "gpt-4.1-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "Sei un classificatore. Determina se il seguente testo è una trascrizione "
-                    "di una conversazione medico-paziente o comunque riguarda temi medici/clinici.\n"
-                    "Rispondi SOLO con 'SI' se il testo contiene contenuto medico/clinico rilevante, "
-                    "oppure 'NO' se il testo NON riguarda temi medici.\n"
-                    "Esempi di contenuto NON medico: conversazioni casuali, musica, rumori di fondo, "
-                    "discorsi su sport, politica, cucina, ecc.\n"
-                    "Esempi di contenuto medico: sintomi, diagnosi, terapie, esami, farmaci, "
-                    "anamnesi, dolore, visite specialistiche, ecc."
+    visit_check = None
+    if not req.confirmed:
+        visit_check = visit_guard.check_visit(
+            client, _VISIT_CHECK_MODEL, req.transcriptionText
+        )
+        if visit_check.usage:
+            _log_operation_cost(
+                "Check Rilevanza Medica",
+                _VISIT_CHECK_MODEL,
+                _calculate_text_cost(
+                    _VISIT_CHECK_MODEL,
+                    visit_check.usage.prompt_tokens,
+                    visit_check.usage.completion_tokens,
                 ),
-            },
-            {
-                "role": "user",
-                "content": f"Testo da classificare:\n{req.transcriptionText[:2000]}",
-            },
-        ],
-        max_output_tokens=5,
-        operation_name="Check Rilevanza Medica",
-    )
-
-    if relevance_check.strip().upper().startswith("NO"):
+                {"Input tokens": visit_check.usage.prompt_tokens},
+            )
         _log_event(
             logging.INFO,
-            "report_generation_completed",
-            model=_REPORT_MODEL,
-            status="not_medical",
-            duration_ms=int((time.monotonic() - started_at) * 1000),
-            section_count=0,
+            "visit_check_completed",
+            verdict=visit_check.verdict,
+            error=visit_check.error,
         )
-        return {
-            "is_medical": False,
-            "message": (
-                "La trascrizione non sembra contenere una conversazione medico-paziente. "
-                "Il referto non verrà generato."
-            ),
-            "report": "",
-            "sections": [],
-        }
-    # --- End medical relevance check ---
+        if visit_check.verdict in (
+            visit_guard.NOT_VISIT,
+            visit_guard.UNCERTAIN,
+            visit_guard.CHECK_FAILED,
+        ):
+            blocked = {
+                "report": "",
+                "sections": [],
+                "visit_check": visit_check.to_dict(),
+                "message": visit_check.reason,
+            }
+            if visit_check.verdict == visit_guard.NOT_VISIT:
+                # Kept for clients that only know the original yes/no check.
+                blocked["is_medical"] = False
+            return blocked
+
 
     template_sections = req.customTemplate
 
@@ -1435,7 +1432,10 @@ TRASCRIZIONE DELLA VISITA:
         section_count=len(final_sections),
     )
 
-    return {"report": report_content, "sections": final_sections}
+    result = {"report": report_content, "sections": final_sections}
+    if visit_check is not None:
+        result["visit_check"] = visit_check.to_dict()
+    return result
 
 
 @app.post("/text/summarize")

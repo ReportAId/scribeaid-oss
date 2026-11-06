@@ -16,6 +16,8 @@ from unittest.mock import patch, call
 
 from fastapi.testclient import TestClient
 
+from backend.visit_guard import VisitCheck
+
 from backend.main import (
     app,
     MedicalReportSection,
@@ -69,9 +71,9 @@ class TestMedicalRelevanceCheck(unittest.TestCase):
     def test_non_medical_text_returns_is_medical_false(self):
         """Testo non medico -> is_medical=False, nessun referto generato."""
         with patch("backend.main._client") as mock_client, \
-             patch("backend.main._responses_text") as mock_responses_text:
+             patch("backend.main.visit_guard.check_visit") as mock_responses_text:
             mock_client.return_value = object()
-            mock_responses_text.return_value = "NO"
+            mock_responses_text.return_value = VisitCheck("not_visit", "Nessuna visita.")
 
             payload = {
                 "transcriptionText": NON_MEDICAL_TRANSCRIPTION,
@@ -85,7 +87,7 @@ class TestMedicalRelevanceCheck(unittest.TestCase):
             data = response.json()
 
             self.assertFalse(data["is_medical"])
-            self.assertIn("non sembra contenere", data["message"])
+            self.assertEqual(data["visit_check"]["verdict"], "not_visit")
             self.assertEqual(data["sections"], [])
             self.assertEqual(data["report"], "")
 
@@ -98,10 +100,10 @@ class TestMedicalRelevanceCheck(unittest.TestCase):
         ])
 
         with patch("backend.main._client") as mock_client, \
-             patch("backend.main._responses_text") as mock_responses_text, \
+             patch("backend.main.visit_guard.check_visit") as mock_responses_text, \
              patch("backend.main._structured_completion") as mock_structured:
             mock_client.return_value = object()
-            mock_responses_text.return_value = "SI"
+            mock_responses_text.return_value = VisitCheck("visit", "")
             mock_structured.return_value = mock_report
 
             payload = {
@@ -120,11 +122,11 @@ class TestMedicalRelevanceCheck(unittest.TestCase):
             self.assertGreater(len(data["sections"]), 0)
 
     def test_relevance_check_uses_lightweight_model(self):
-        """Il check di rilevanza deve usare gpt-4.1-mini (economico)."""
+        """Il check di rilevanza usa per default gpt-4.1-mini (economico)."""
         with patch("backend.main._client") as mock_client, \
-             patch("backend.main._responses_text") as mock_responses_text:
+             patch("backend.main.visit_guard.check_visit") as mock_responses_text:
             mock_client.return_value = object()
-            mock_responses_text.return_value = "NO"
+            mock_responses_text.return_value = VisitCheck("not_visit", "Nessuna visita.")
 
             payload = {
                 "transcriptionText": NON_MEDICAL_TRANSCRIPTION,
@@ -147,10 +149,10 @@ class TestReportGeneration(unittest.TestCase):
         mock_report = _make_structured_report(ai_sections)
 
         with patch("backend.main._client") as mock_client, \
-             patch("backend.main._responses_text") as mock_responses_text, \
+             patch("backend.main.visit_guard.check_visit") as mock_responses_text, \
              patch("backend.main._structured_completion") as mock_structured:
             mock_client.return_value = object()
-            mock_responses_text.return_value = "SI"
+            mock_responses_text.return_value = VisitCheck("visit", "")
             mock_structured.return_value = mock_report
 
             payload = {
@@ -292,10 +294,10 @@ class TestReportGeneration(unittest.TestCase):
         ]
 
         with patch("backend.main._client") as mock_client, \
-             patch("backend.main._responses_text") as mock_responses_text, \
+             patch("backend.main.visit_guard.check_visit") as mock_responses_text, \
              patch("backend.main._structured_completion") as mock_structured:
             mock_client.return_value = object()
-            mock_responses_text.return_value = "SI"
+            mock_responses_text.return_value = VisitCheck("visit", "")
             mock_structured.return_value = _make_structured_report(ai_sections)
 
             payload = {
