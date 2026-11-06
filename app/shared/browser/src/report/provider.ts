@@ -1,10 +1,23 @@
-import { IReportProvider, ReportSection, TemplateSection } from "shared-types";
+import {
+  IReportProvider,
+  ReportSection,
+  TemplateSection,
+  VisitCheck,
+} from "shared-types";
 import { resolveApiBaseUrl } from "../backend-url";
 
 export class NotMedicalContentError extends Error {
   constructor(public readonly detail: string) {
     super(detail);
     this.name = "NotMedicalContentError";
+  }
+}
+
+/** The check was uncertain or failed: the doctor may confirm and go on. */
+export class VisitCheckWarningError extends Error {
+  constructor(public readonly visitCheck: VisitCheck) {
+    super(visitCheck.reason);
+    this.name = "VisitCheckWarningError";
   }
 }
 
@@ -17,9 +30,11 @@ export class ReportProvider implements IReportProvider {
     transcription: string;
     doctorNotes?: string;
     templateSections: TemplateSection[];
+    confirmed?: boolean;
   }): Promise<{
     content: string;
     sections: ReportSection[];
+    visitCheck?: VisitCheck;
   }> {
     const response = await fetch(this.backendUrl("/report/generate"), {
       method: "POST",
@@ -30,6 +45,7 @@ export class ReportProvider implements IReportProvider {
         transcriptionText: input.transcription,
         doctorNotes: input.doctorNotes,
         customTemplate: input.templateSections,
+        confirmed: input.confirmed ?? false,
       }),
     });
     if (!response.ok) {
@@ -37,12 +53,21 @@ export class ReportProvider implements IReportProvider {
     }
     const data = await response.json();
 
-    if (data.is_medical === false) {
+    const visitCheck: VisitCheck | undefined = data.visit_check;
+    if (data.is_medical === false || visitCheck?.verdict === "not_visit") {
       throw new NotMedicalContentError(
-        data.message ?? "La trascrizione non contiene contenuto medico.",
+        visitCheck?.reason ||
+          data.message ||
+          "La trascrizione non contiene contenuto medico.",
       );
     }
+    if (
+      visitCheck?.verdict === "uncertain" ||
+      visitCheck?.verdict === "check_failed"
+    ) {
+      throw new VisitCheckWarningError(visitCheck);
+    }
 
-    return data;
+    return { ...data, visitCheck };
   }
 }
