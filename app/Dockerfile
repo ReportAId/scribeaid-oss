@@ -16,6 +16,7 @@ WORKDIR /usr/src/app
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile \
   --filter web... \
   --filter shared-browser \
+  --filter shared-config \
   --filter shared-services \
   --filter shared-utils
 RUN pnpm --filter shared-utils build \
