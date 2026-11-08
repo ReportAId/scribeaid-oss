@@ -32,7 +32,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
-    "lucide-react": "^0.488.0",
+    "lucide-react": "^1.69.0",
     "markdown-to-jsx": "^9.10.2",
     "radash": "^12.1.1",
     "react": "^19.2.8",

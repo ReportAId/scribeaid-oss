@@ -23,6 +23,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  # The tests use it directly (TestClient, OpenAI error fixtures); openai 3 no
+  # longer pulls it in transitively.
+  "httpx>=0.27",
   "ipython",
   "pytest>=8.0",
 ]
