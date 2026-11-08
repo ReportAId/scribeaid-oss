@@ -3,6 +3,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from backend.visit_guard import VisitCheck
+
 from backend.main import (
     app,
     MedicalReportSection,
@@ -15,10 +17,10 @@ class TranscriptionProcessEndpointTest(unittest.TestCase):
         with patch("backend.main._client") as mock_client, patch(
             "backend.main._structured_completion"
         ) as mock_completion, patch(
-            "backend.main._responses_text"
+            "backend.main.visit_guard.check_visit"
         ) as mock_responses_text:
             mock_client.return_value = object()
-            mock_responses_text.return_value = "SI"
+            mock_responses_text.return_value = VisitCheck("visit", "")
             mock_completion.return_value = StructuredMedicalReport(
                 sections=[
                     MedicalReportSection(
