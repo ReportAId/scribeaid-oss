@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { AudioRecorder } from "./VisitRecording/AudioRecorder";
 import { TranscriptPreview } from "./VisitRecording/TranscriptPreview";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getApi } from "@/lib/utils";
 import { PatientView } from "@/components/PatientView";
 import { PageSection } from "@/components/PageSection";
@@ -16,10 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ReportData } from "shared-types";
+import type { ReportData, VisitCheck } from "shared-types";
 import { Button } from "@/components/ui/button";
 import { VisitNotes } from "./VisitRecording/VisitNotes";
-import { NotMedicalContentError } from "shared-browser";
+import { NotMedicalContentError, VisitCheckWarningError } from "shared-browser";
 
 export default function VisitRecording() {
   const params = useParams();
@@ -31,38 +31,46 @@ export default function VisitRecording() {
     isPending: reportPending,
   } = useNewReport();
   const [waitModalOpen, setWaitModalOpen] = useState(false);
-  const [notMedicalModalOpen, setNotMedicalModalOpen] = useState(false);
+  const [notVisitReason, setNotVisitReason] = useState<string | null>(null);
+  const [warning, setWarning] = useState<{
+    visitCheck: VisitCheck;
+    transcription: string;
+  } | null>(null);
 
   // Lock edits when there is already a pending or existing report
   const locked =
     reportPending || createdReport != null || visit?.reportId != null;
 
-  useEffect(() => {
-    if (!visit) return;
-    const visitId = visit.id;
-    const api = getApi();
-    const unsub = api.onTranscriptionComplete(async (content) => {
+  const visitId = visit?.id;
+  const createReport = useCallback(
+    (transcription: string, confirmed: boolean) => {
+      if (!visitId) return;
       setWaitModalOpen(true);
       newReport(
-        {
-          visitId,
-          recordingUrl: null,
-          transcription: content,
-        },
+        { visitId, recordingUrl: null, transcription, confirmed },
         {
           onError: (error) => {
             setWaitModalOpen(false);
             if (error instanceof NotMedicalContentError) {
-              setNotMedicalModalOpen(true);
+              setNotVisitReason(error.message);
+            } else if (error instanceof VisitCheckWarningError) {
+              setWarning({ visitCheck: error.visitCheck, transcription });
             }
           },
         },
       );
+    },
+    [visitId, newReport],
+  );
+
+  useEffect(() => {
+    const unsub = getApi().onTranscriptionComplete(async (content) => {
+      createReport(content, false);
     });
     return () => {
       unsub();
     };
-  }, [visit, newReport]);
+  }, [createReport]);
 
   if (isLoading) {
     return <PageShell>Caricamento della visita...</PageShell>;
@@ -70,7 +78,6 @@ export default function VisitRecording() {
   if (isError) {
     return <PageShell>Errore nel caricamento della visita.</PageShell>;
   }
-  const visitId = visit?.id;
   if (!visitId) {
     return <PageShell>Visita non trovata.</PageShell>;
   }
@@ -83,8 +90,17 @@ export default function VisitRecording() {
         createdReport={createdReport}
       />
       <NotMedicalModal
-        open={notMedicalModalOpen}
-        onOpenChange={setNotMedicalModalOpen}
+        reason={notVisitReason}
+        onClose={() => setNotVisitReason(null)}
+      />
+      <VisitCheckWarningModal
+        visitCheck={warning?.visitCheck ?? null}
+        onCancel={() => setWarning(null)}
+        onConfirm={() => {
+          if (!warning) return;
+          setWarning(null);
+          createReport(warning.transcription, true);
+        }}
       />
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_2fr] justify-start">
         <div className="flex flex-col gap-4">
@@ -110,7 +126,7 @@ function WaitModalOpen({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  createdReport?: ReportData;
+  createdReport?: ReportData & { visitCheck?: VisitCheck };
 }) {
   let content;
   if (createdReport) {
@@ -121,6 +137,12 @@ function WaitModalOpen({
           <DialogDescription>
             Il referto è stato creato con successo.
           </DialogDescription>
+          {createdReport.visitCheck?.verdict === "dictation" && (
+            <p className="text-sm text-amber-700">
+              La registrazione sembra una dettatura senza il paziente: rivedi il
+              referto con attenzione.
+            </p>
+          )}
         </DialogHeader>
         <DialogFooter>
           <Button asChild>
@@ -150,26 +172,63 @@ function WaitModalOpen({
 }
 
 function NotMedicalModal({
-  open,
-  onOpenChange,
+  reason,
+  onClose,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  reason: string | null;
+  onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={reason != null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Contenuto non medico rilevato</DialogTitle>
+          <DialogTitle>Non sembra una visita medica</DialogTitle>
           <DialogDescription>
-            La trascrizione non sembra contenere una conversazione
-            medico-paziente. Il referto non verrà generato.
+            Il referto non verrà generato. {reason}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={onClose}>
             Chiudi
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VisitCheckWarningModal({
+  visitCheck,
+  onCancel,
+  onConfirm,
+}: {
+  visitCheck: VisitCheck | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const failed = visitCheck?.verdict === "check_failed";
+  return (
+    <Dialog
+      open={visitCheck != null}
+      onOpenChange={(open) => !open && onCancel()}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {failed
+              ? "Verifica automatica non riuscita"
+              : "Non è chiaro se sia una visita"}
+          </DialogTitle>
+          <DialogDescription>
+            {visitCheck?.reason} Puoi annullare oppure generare comunque il
+            referto e controllarlo con attenzione.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            Annulla
+          </Button>
+          <Button onClick={onConfirm}>Prosegui comunque</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

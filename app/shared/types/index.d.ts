@@ -174,14 +174,24 @@ export interface IReportProcessor {
   createPdf(report: ReportData): Promise<ReportPDFData>;
 }
 
+/** Outcome of the backend check that the recording is a visit. */
+export interface VisitCheck {
+  verdict: "visit" | "dictation" | "uncertain" | "not_visit" | "check_failed";
+  reason: string;
+  error?: string;
+}
+
 export interface IReportProvider {
   generateReport(input: {
     transcription: string;
     doctorNotes?: string;
     templateSections: TemplateSection[];
+    /** The doctor chose to go on after a visit-check warning. */
+    confirmed?: boolean;
   }): Promise<{
     content: string;
     sections: ReportSection[];
+    visitCheck?: VisitCheck;
   }>;
 }
 
@@ -218,7 +228,8 @@ export interface IReportService {
     recordingUrl: string | null;
     transcription: string;
     doctorNotes?: string;
-  }): Promise<ReportData>;
+    confirmed?: boolean;
+  }): Promise<ReportData & { visitCheck?: VisitCheck }>;
 }
 
 export interface IConfigRepository {

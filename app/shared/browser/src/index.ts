@@ -28,7 +28,10 @@ _reportService.injectDeps({
 });
 
 // Re-export errors
-export { NotMedicalContentError } from "./report/provider";
+export {
+  NotMedicalContentError,
+  VisitCheckWarningError,
+} from "./report/provider";
 
 // Re-export services
 export const audioService = _audioService;
