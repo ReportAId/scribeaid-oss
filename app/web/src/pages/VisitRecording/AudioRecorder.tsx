@@ -56,9 +56,11 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
   const stopRecording = async () => {
     const api = getApi();
     setRecordingState("idle");
-    const [transcriptResult, recordingResult] = await Promise.allSettled([
+    // Stop the recorder first: it resolves after the last chunk was sent, so
+    // the final seconds reach the server before the transcription is closed.
+    const [recordingResult] = await Promise.allSettled([api.stopRecording()]);
+    const [transcriptResult] = await Promise.allSettled([
       api.endTranscription(),
-      api.stopRecording(),
     ]);
 
     if (transcriptResult.status === "rejected") {
