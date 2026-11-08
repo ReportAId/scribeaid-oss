@@ -8,10 +8,11 @@ import {
 } from "@/components/ui/table";
 import {
   createColumnHelper,
+  createPaginatedRowModel,
   flexRender,
-  getCoreRowModel,
-  getPaginationRowModel,
-  useReactTable,
+  rowPaginationFeature,
+  tableFeatures,
+  useTable,
   type PaginationState,
 } from "@tanstack/react-table";
 import type { VisitListData } from "shared-types";
@@ -20,8 +21,17 @@ import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 
-const columnHelper = createColumnHelper<VisitListData[number]>();
-const columns = [
+// react-table 9: the core row model is built in; pagination is an explicit feature.
+const features = tableFeatures({
+  rowPaginationFeature,
+  paginatedRowModel: createPaginatedRowModel(),
+});
+
+const columnHelper = createColumnHelper<
+  typeof features,
+  VisitListData[number]
+>();
+const columns = columnHelper.columns([
   columnHelper.accessor("templateInfo", {
     header: "Tipo Visita",
     cell: (info) => {
@@ -51,7 +61,7 @@ const columns = [
       return <ActionCell reportId={reportInfo?.id} />;
     },
   }),
-];
+]);
 
 export function VisitsTable({
   data,
@@ -65,11 +75,10 @@ export function VisitsTable({
     pageSize: 8,
   });
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     onPaginationChange: setPagination,
     state: {
       pagination,
@@ -100,7 +109,7 @@ export function VisitsTable({
             {table.getRowModel().rows?.length ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
+                  {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id}>
                       {flexRender(
                         cell.column.columnDef.cell,
