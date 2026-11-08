@@ -303,7 +303,7 @@ _TRANSCRIPTION_MODEL: str = os.getenv(
     "OPENAI_TRANSCRIPTION_MODEL", "gpt-4o-transcribe"
 )
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
-_REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT", "low")
+_REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT") or "low"
 
 # Speech-to-text can be pointed at any server exposing an OpenAI-compatible
 # /v1/audio/transcriptions endpoint — for instance a local deployment of
@@ -502,7 +502,7 @@ def _structured_completion(
             model=model,
             input=input_messages,
             text_format=response_model,
-            reasoning={"effort": "minimal"},
+            reasoning={"effort": _REASONING_EFFORT},
             max_output_tokens=max_output_tokens,
         )
 
