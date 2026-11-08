@@ -1,7 +1,23 @@
 import { cn, getApi } from "@/lib/utils";
-import { Mic, Pause, Play, Square as Stop } from "lucide-react";
+import { AlertTriangle, Mic, Pause, Play, Square as Stop } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudioInputPreview } from "./AudioInputPreview";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+function microphoneErrorMessage(reason: unknown) {
+  // getUserMedia rejects with a DOMException; read its name defensively.
+  const name = (reason as { name?: unknown } | null)?.name;
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return "Accesso al microfono negato. Consenti il microfono per questo sito (icona a sinistra dell'indirizzo) e riprova.";
+  }
+  if (name === "NotFoundError" || name === "OverconstrainedError") {
+    return "Nessun microfono trovato. Collega un microfono e riprova.";
+  }
+  if (name === "NotReadableError") {
+    return "Il microfono è usato da un'altra applicazione. Chiudila e riprova.";
+  }
+  return "Impossibile avviare la registrazione. Riprova.";
+}
 
 export function AudioRecorder({ locked }: { locked?: boolean }) {
   const [recordingState, setRecordingState] = useState<
@@ -10,6 +26,22 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
   const isRecording = recordingState === "recording";
   const isPaused = recordingState === "paused";
   const isIdle = recordingState === "idle";
+  // Blocking: the recording could not start.
+  const [startError, setStartError] = useState<string | null>(null);
+  // Non-blocking: part of the audio may be missing from the transcript.
+  const [transcriptionWarning, setTranscriptionWarning] = useState(false);
+
+  useEffect(() => {
+    return getApi().onTranscriptionError(() => setTranscriptionWarning(true));
+  }, []);
+
+  // Closing or reloading the tab mid-visit loses the recording: ask first.
+  useEffect(() => {
+    if (isIdle) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isIdle]);
 
   useEffect(() => {
     const api = getApi();
@@ -27,19 +59,29 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
 
   const startRecording = async () => {
     const api = getApi();
+    setStartError(null);
+    setTranscriptionWarning(false);
     setRecordingState("recording");
-    const [recordingResult, transcriptResult] = await Promise.allSettled([
-      api.startRecording(),
-      api.startTranscription(),
-    ]);
 
-    if (recordingResult.status === "rejected") {
+    // Microphone first: if it is denied, no transcription session is opened.
+    try {
+      await api.startRecording();
+    } catch (error) {
       console.error("Failed to start recording");
       setRecordingState("idle");
+      setStartError(microphoneErrorMessage(error));
+      return;
     }
-    if (transcriptResult.status === "rejected") {
+    try {
+      await api.startTranscription();
+    } catch {
+      // Do not record audio that cannot be transcribed: release the mic.
       console.error("Failed to start transcription");
       setRecordingState("idle");
+      setStartError(
+        "Impossibile collegarsi al server di trascrizione. Controlla la connessione a internet e riprova.",
+      );
+      await api.stopRecording().catch(() => {});
     }
   };
 
@@ -103,6 +145,21 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
           <PausedState onResume={resumeRecording} onStop={stopRecording} />
         )}
       </div>
+      {startError && (
+        <Alert variant="destructive" role="alert">
+          <AlertTriangle />
+          <AlertDescription>{startError}</AlertDescription>
+        </Alert>
+      )}
+      {!startError && transcriptionWarning && (
+        <Alert role="status">
+          <AlertTriangle />
+          <AlertDescription>
+            Una parte della registrazione potrebbe non essere stata trascritta.
+            Rileggi il referto con attenzione.
+          </AlertDescription>
+        </Alert>
+      )}
     </div>
   );
 }
