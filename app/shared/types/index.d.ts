@@ -442,7 +442,8 @@ export type VisitNotes = {
 
 export interface IVisitService {
   createVisit(input: {
-    email: string;
+    /** At least one of email and fiscalCode is required. */
+    email?: string | null;
     fiscalCode?: string | null;
     templateId?: string;
     firstName?: string;
