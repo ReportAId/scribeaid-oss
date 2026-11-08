@@ -232,31 +232,28 @@ export interface IReportService {
   }): Promise<ReportData & { visitCheck?: VisitCheck }>;
 }
 
+/** How the doctor identifies the patient when starting a visit. */
+export type PatientIdentifier = "email" | "fiscalCode";
+
+export type AppConfig = {
+  greetingTemplate: string;
+  isConfigured: boolean;
+  doctorFirstName: string;
+  doctorLastName: string;
+  doctorEmail: string;
+  patientIdentifier: PatientIdentifier;
+  /** Ask the doctor to confirm the patient's consent before each visit. */
+  requireConsent: boolean;
+};
+
 export interface IConfigRepository {
-  getAppConfig(): Promise<{
-    greetingTemplate: string;
-    isConfigured: boolean;
-    doctorFirstName: string;
-    doctorLastName: string;
-    doctorEmail: string;
-  } | null>;
-  setAppConfig(config: {
-    greetingTemplate?: string;
-    doctorFirstName?: string;
-    doctorLastName?: string;
-    doctorEmail?: string;
-  }): Promise<void>;
+  getAppConfig(): Promise<AppConfig | null>;
+  setAppConfig(config: Partial<Omit<AppConfig, "isConfigured">>): Promise<void>;
   deleteAppConfig(): Promise<void>;
 }
 
 export interface IConfigService {
-  getAppConfig(): Promise<{
-    greetingTemplate: string;
-    isConfigured: boolean;
-    doctorFirstName: string;
-    doctorLastName: string;
-    doctorEmail: string;
-  }>;
+  getAppConfig(): Promise<AppConfig>;
   setAppConfig: IConfigRepository["setAppConfig"];
   resetAppConfig: IConfigRepository["deleteAppConfig"];
 }

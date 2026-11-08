@@ -1,4 +1,8 @@
-import type { IConfigRepository, IConfigService } from "shared-types";
+import type {
+  AppConfig,
+  IConfigRepository,
+  IConfigService,
+} from "shared-types";
 
 export class ConfigService implements IConfigService {
   private repository: IConfigRepository;
@@ -11,13 +15,7 @@ export class ConfigService implements IConfigService {
     if (deps.repository) this.repository = deps.repository;
   }
 
-  async getAppConfig(): Promise<{
-    greetingTemplate: string;
-    isConfigured: boolean;
-    doctorFirstName: string;
-    doctorLastName: string;
-    doctorEmail: string;
-  }> {
+  async getAppConfig(): Promise<AppConfig> {
     const config = await this.repository.getAppConfig();
     if (config === null) {
       return {
@@ -26,18 +24,16 @@ export class ConfigService implements IConfigService {
         doctorFirstName: "",
         doctorLastName: "",
         doctorEmail: "",
+        patientIdentifier: "email",
+        requireConsent: true,
       };
     }
     return config;
   }
 
-  async setAppConfig(config: {
-    greetingTemplate?: string;
-    doctorFirstName?: string;
-    doctorLastName?: string;
-    doctorEmail?: string;
-  }) {
-    const currentConfig = await this.getAppConfig();
+  async setAppConfig(config: Partial<Omit<AppConfig, "isConfigured">>) {
+    const { isConfigured: _ignored, ...currentConfig } =
+      await this.getAppConfig();
     return this.repository.setAppConfig({
       ...currentConfig,
       ...config,
