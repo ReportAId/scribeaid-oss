@@ -53,6 +53,7 @@ export function DateRangePicker({
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="start">
           <DayPicker
+            className="p-3"
             mode="range"
             selected={value}
             onSelect={onChange}
