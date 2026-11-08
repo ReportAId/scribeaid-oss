@@ -155,8 +155,8 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
         <Alert role="status">
           <AlertTriangle />
           <AlertDescription>
-            Una parte della registrazione potrebbe non essere stata trascritta.
-            Rileggi il referto con attenzione.
+            La trascrizione in tempo reale ha avuto un problema. Continua pure:
+            alla fine verrà usata la registrazione completa.
           </AlertDescription>
         </Alert>
       )}

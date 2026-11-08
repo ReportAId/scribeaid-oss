@@ -33,6 +33,12 @@ export {
   VisitCheckWarningError,
 } from "./report/provider";
 
+export {
+  readAudioBackup,
+  clearAudioBackup,
+  transcribeAudioBackup,
+} from "./audio/backup";
+
 // Re-export services
 export const audioService = _audioService;
 export const doctorService = _doctorService;

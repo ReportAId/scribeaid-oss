@@ -1,5 +1,6 @@
 import { IAudioProvider } from "shared-types";
 import { Logger } from "../logger";
+import { appendAudioBackup, clearAudioBackup } from "./backup";
 
 export class AudioProvider implements IAudioProvider {
   private recorder: MediaRecorder | null = null;
@@ -20,6 +21,10 @@ export class AudioProvider implements IAudioProvider {
   // Resolves once the recorder stopped by stopRecording() has sent its last chunk.
   private flushResolve: (() => void) | null = null;
   private pendingSend: Promise<void> = Promise.resolve();
+  // One continuous recorder for the whole visit, saved to IndexedDB as a
+  // backup. Low bitrate keeps an hour of speech around 15 MB.
+  private backupRecorder: MediaRecorder | null = null;
+  private backupWrites: Promise<void> = Promise.resolve();
   private logger: Logger;
 
   constructor(deps: { logger?: Logger } = {}) {
@@ -81,10 +86,50 @@ export class AudioProvider implements IAudioProvider {
 
     this.isRecording = true;
     this.accumulatedChunks = [];
+    await this.startBackup(this.stream);
     this.startListeners.forEach((callback) => callback());
 
     // Start the first 5-second recording session
     this.startRecordingSession();
+  }
+
+  // Best effort: a failing backup (private mode, storage full) must never
+  // stop the visit from being recorded and transcribed live.
+  private async startBackup(stream: MediaStream) {
+    this.backupWrites = clearAudioBackup().catch(() => {
+      this.logger.warn("Could not clear the previous audio backup");
+    });
+    await this.backupWrites;
+    try {
+      const recorder = new MediaRecorder(stream, {
+        mimeType: "audio/webm",
+        audioBitsPerSecond: 32_000,
+      });
+      recorder.ondataavailable = (event) => {
+        if (!event.data || event.data.size === 0) return;
+        this.backupWrites = this.backupWrites
+          .then(() => appendAudioBackup(event.data))
+          .catch(() => this.logger.warn("Could not save audio backup chunk"));
+      };
+      recorder.start(10_000);
+      this.backupRecorder = recorder;
+    } catch {
+      this.logger.warn("Audio backup unavailable");
+      this.backupRecorder = null;
+    }
+  }
+
+  private async stopBackup() {
+    const recorder = this.backupRecorder;
+    this.backupRecorder = null;
+    if (recorder && recorder.state !== "inactive") {
+      const stopped = new Promise<void>((resolve) => {
+        recorder.addEventListener("stop", () => resolve(), { once: true });
+      });
+      recorder.stop();
+      await stopped;
+    }
+    await this.backupWrites;
   }
 
   private startRecordingSession(): void {
@@ -184,6 +229,7 @@ export class AudioProvider implements IAudioProvider {
       return;
     }
 
+    if (this.backupRecorder?.state === "recording") this.backupRecorder.pause();
     if (this.recorder.state === "recording") {
       this.recorder.pause();
       // Clear the current timer since we're pausing
@@ -207,6 +253,7 @@ export class AudioProvider implements IAudioProvider {
       return;
     }
 
+    if (this.backupRecorder?.state === "paused") this.backupRecorder.resume();
     if (this.recorder.state === "paused") {
       this.recorder.resume();
       // Restart the timer for the remaining time in this session
@@ -255,6 +302,7 @@ export class AudioProvider implements IAudioProvider {
       this.logger.debug("No active recorder to stop");
     }
     await this.pendingSend;
+    await this.stopBackup();
 
     if (this.stream) {
       this.logger.debug("Stopping all media tracks");

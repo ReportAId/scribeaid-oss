@@ -76,7 +76,7 @@ test.afterEach(() => {
 });
 
 test("a dropped connection reconnects, flushes queued audio and keeps the text", async () => {
-  const { provider, finals } = setup();
+  const { provider, finals, errors } = setup();
   const started = provider.init();
   latest().open();
   await started;
@@ -84,6 +84,8 @@ test("a dropped connection reconnects, flushes queued audio and keeps the text",
   provider.sendAudioChunk("AAA", "audio/webm");
   latest().emit({ type: "transcription_chunk", text: "uno" });
   latest().drop();
+  // The drop is reported, so the page can fall back to the audio backup.
+  expect(errors).toEqual(["Connessione alla trascrizione interrotta."]);
 
   // Audio recorded while offline is queued, not lost.
   provider.sendAudioChunk("BBB", "audio/webm");
@@ -115,7 +117,8 @@ test("stop finishes with partial text when the server never answers", async () =
   await sleep(100);
 
   expect(finals).toEqual(["uno"]);
-  expect(errors).toHaveLength(1);
+  // One for the drop, one for the missing final answer.
+  expect(errors).toHaveLength(2);
 });
 
 test("a failed first connection is reported and not retried", async () => {
