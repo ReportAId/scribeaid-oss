@@ -1,23 +1,21 @@
-import type { IConfigRepository } from "shared-types";
+import type { AppConfig, IConfigRepository } from "shared-types";
 import z from "zod";
 
 export class ConfigRepository implements IConfigRepository {
   private storageKey = "appConfig";
+  // The visit settings were added later: configs saved before them get the
+  // defaults instead of failing validation and losing the doctor's data.
   private schema = z.object({
     greetingTemplate: z.string(),
     doctorFirstName: z.string(),
     doctorLastName: z.string(),
     doctorEmail: z.string(),
+    patientIdentifier: z.enum(["email", "fiscalCode"]).default("email"),
+    requireConsent: z.boolean().default(true),
     isConfigured: z.boolean().optional(),
   });
 
-  async getAppConfig(): Promise<{
-    greetingTemplate: string;
-    doctorFirstName: string;
-    doctorLastName: string;
-    doctorEmail: string;
-    isConfigured: boolean;
-  }> {
+  async getAppConfig(): Promise<AppConfig> {
     // browser side implementation
     // Use localStorage to get config
     const item = localStorage.getItem(this.storageKey);
@@ -38,16 +36,15 @@ export class ConfigRepository implements IConfigRepository {
       doctorFirstName: "",
       doctorLastName: "",
       doctorEmail: "",
+      patientIdentifier: "email",
+      requireConsent: true,
       isConfigured: false,
     };
   }
 
-  async setAppConfig(config: {
-    greetingTemplate: string;
-    doctorFirstName: string;
-    doctorLastName: string;
-    doctorEmail: string;
-  }): Promise<void> {
+  async setAppConfig(
+    config: Partial<Omit<AppConfig, "isConfigured">>,
+  ): Promise<void> {
     // browser side implementation
     // Use localStorage to save config
     localStorage.setItem(this.storageKey, JSON.stringify(config));
