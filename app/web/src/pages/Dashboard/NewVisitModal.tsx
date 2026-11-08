@@ -27,6 +27,7 @@ import { isValidFiscalCode } from "shared-utils";
 import { useNewVisit } from "@/lib/mutations/new-visit";
 import { useNavigate } from "react-router";
 import { useTemplates } from "@/lib/queries/template-all";
+import { useAppConfig } from "@/lib/queries/app-config";
 
 const isValidEmail = (email: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -49,6 +50,11 @@ export function NewVisitModal({ open, onOpenChange }: NewVisitModalProps) {
   const [showPatientDetails, setShowPatientDetails] = useState(false);
 
   const { data: templates } = useTemplates();
+  const { data: config } = useAppConfig();
+  // Settings → Nuova Visita: which field identifies the patient, and whether
+  // the doctor must confirm consent. Defaults match the original form.
+  const byFiscalCode = config?.patientIdentifier === "fiscalCode";
+  const requireConsent = config?.requireConsent ?? true;
   const { mutate, reset, isPending, error } = useNewVisit();
   const navigate = useNavigate();
 
@@ -61,24 +67,28 @@ export function NewVisitModal({ open, onOpenChange }: NewVisitModalProps) {
     setConsentError("");
     reset();
 
-    // Validate email (required)
-    if (!email.trim()) {
+    // The identifying field is required; the other one is validated if given.
+    if (!byFiscalCode && !email.trim()) {
       setEmailError("L'email è obbligatoria");
       return;
     }
-
-    if (!isValidEmail(email.trim())) {
+    if (email.trim() && !isValidEmail(email.trim())) {
       setEmailError("L'email non è valida");
+      // The optional field sits in the collapsed details: show the error.
+      if (byFiscalCode) setShowPatientDetails(true);
       return;
     }
-
-    // Validate codice fiscale only if provided (optional)
+    if (byFiscalCode && !codiceFiscale.trim()) {
+      setFiscalCodeError("Il codice fiscale è obbligatorio");
+      return;
+    }
     if (codiceFiscale.trim() && !isValidFiscalCode(codiceFiscale.trim())) {
       setFiscalCodeError("Il codice fiscale non è valido");
+      if (!byFiscalCode) setShowPatientDetails(true);
       return;
     }
 
-    if (!consentGranted) {
+    if (requireConsent && !consentGranted) {
       setConsentError(
         "Per iniziare la visita è necessario confermare il consenso del paziente.",
       );
@@ -87,7 +97,7 @@ export function NewVisitModal({ open, onOpenChange }: NewVisitModalProps) {
 
     mutate(
       {
-        email: email.trim(),
+        email: email.trim() || null,
         fiscalCode: codiceFiscale.trim() || null,
         firstName: firstName.trim() || undefined,
         lastName: lastName.trim() || undefined,
@@ -150,47 +160,45 @@ export function NewVisitModal({ open, onOpenChange }: NewVisitModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="rounded-lg border border-primary/40 bg-primary/5 p-4">
-            <label
-              htmlFor="email"
-              className="text-sm font-semibold text-primary"
-            >
-              Email del paziente
-            </label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => handleEmailChange(e.target.value)}
-              required
-              placeholder="paziente@email.com"
-              className="mt-2"
-              aria-invalid={!!emailError}
-            />
-            {emailError && (
-              <p className="mt-2 text-sm text-destructive">{emailError}</p>
+            {byFiscalCode ? (
+              <FiscalCodeField
+                value={codiceFiscale}
+                error={fiscalCodeError}
+                onChange={handleFiscalCodeChange}
+                primary
+              />
+            ) : (
+              <EmailField
+                value={email}
+                error={emailError}
+                onChange={handleEmailChange}
+                primary
+              />
             )}
           </div>
 
-          <div className="space-y-3">
-            <p className="text-sm font-medium">Consenso del paziente</p>
-            <div className="flex items-start gap-3 rounded-md border border-border bg-muted/30 p-3">
-              <Switch
-                id="patient-consent"
-                checked={consentGranted}
-                onCheckedChange={handleConsentToggle}
-              />
-              <label
-                htmlFor="patient-consent"
-                className="text-sm leading-snug text-muted-foreground"
-              >
-                Confermo che il paziente ha espresso il consenso all'utilizzo di
-                ScribeAId per supportare la visita in corso.
-              </label>
+          {requireConsent && (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Consenso del paziente</p>
+              <div className="flex items-start gap-3 rounded-md border border-border bg-muted/30 p-3">
+                <Switch
+                  id="patient-consent"
+                  checked={consentGranted}
+                  onCheckedChange={handleConsentToggle}
+                />
+                <label
+                  htmlFor="patient-consent"
+                  className="text-sm leading-snug text-muted-foreground"
+                >
+                  Confermo che il paziente ha espresso il consenso all'utilizzo
+                  di ScribeAId per supportare la visita in corso.
+                </label>
+              </div>
+              {consentError && (
+                <p className="text-sm text-destructive">{consentError}</p>
+              )}
             </div>
-            {consentError && (
-              <p className="text-sm text-destructive">{consentError}</p>
-            )}
-          </div>
+          )}
 
           <div className="space-y-2">
             <label htmlFor="templateId" className="text-sm font-medium">
@@ -232,30 +240,19 @@ export function NewVisitModal({ open, onOpenChange }: NewVisitModalProps) {
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <div className="space-y-4 border-t px-3 py-3">
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="codiceFiscale"
-                      className="text-sm font-medium text-muted-foreground"
-                    >
-                      Codice Fiscale (opzionale)
-                    </label>
-                    <Input
-                      id="codiceFiscale"
-                      value={codiceFiscale}
-                      onChange={(e) => handleFiscalCodeChange(e.target.value)}
-                      className="uppercase tracking-[0.2em]"
-                      aria-invalid={!!fiscalCodeError}
+                  {byFiscalCode ? (
+                    <EmailField
+                      value={email}
+                      error={emailError}
+                      onChange={handleEmailChange}
                     />
-                    {fiscalCodeError && (
-                      <p className="text-sm text-destructive">
-                        {fiscalCodeError}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      Se fornito, i dati anagrafici verranno estratti
-                      automaticamente
-                    </p>
-                  </div>
+                  ) : (
+                    <FiscalCodeField
+                      value={codiceFiscale}
+                      error={fiscalCodeError}
+                      onChange={handleFiscalCodeChange}
+                    />
+                  )}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <label
@@ -306,5 +303,61 @@ export function NewVisitModal({ open, onOpenChange }: NewVisitModalProps) {
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type FieldProps = {
+  value: string;
+  error: string;
+  onChange: (value: string) => void;
+  // The identifying field: required and highlighted at the top of the form.
+  primary?: boolean;
+};
+
+function fieldLabelClass(primary?: boolean) {
+  return primary
+    ? "text-sm font-semibold text-primary"
+    : "text-sm font-medium text-muted-foreground";
+}
+
+function EmailField({ value, error, onChange, primary }: FieldProps) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor="email" className={fieldLabelClass(primary)}>
+        Email del paziente{primary ? "" : " (opzionale)"}
+      </label>
+      <Input
+        id="email"
+        type="email"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required={primary}
+        placeholder="paziente@email.com"
+        aria-invalid={!!error}
+      />
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+function FiscalCodeField({ value, error, onChange, primary }: FieldProps) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor="codiceFiscale" className={fieldLabelClass(primary)}>
+        Codice Fiscale{primary ? "" : " (opzionale)"}
+      </label>
+      <Input
+        id="codiceFiscale"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required={primary}
+        className="uppercase tracking-[0.2em]"
+        aria-invalid={!!error}
+      />
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <p className="text-xs text-muted-foreground">
+        I dati anagrafici verranno estratti automaticamente dal codice fiscale
+      </p>
+    </div>
   );
 }

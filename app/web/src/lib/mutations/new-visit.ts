@@ -3,7 +3,7 @@ import { getApi } from "../utils";
 
 export const newVisitMutationOptions = mutationOptions({
   async mutationFn(input: {
-    email: string;
+    email?: string | null;
     fiscalCode?: string | null;
     firstName?: string;
     lastName?: string;

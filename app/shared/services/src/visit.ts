@@ -58,31 +58,41 @@ export class VisitService implements IVisitService {
   }
 
   async createVisit(input: {
-    email: string;
+    email?: string | null;
     fiscalCode?: string | null;
     templateId?: string | null;
     firstName?: string;
     lastName?: string;
   }) {
     const doctor = await this.doctorService.getCurrentDoctor();
+    const email = input.email?.trim() || null;
+    const fiscalCode = input.fiscalCode?.trim().toUpperCase() || null;
+    if (!email && !fiscalCode) {
+      throw new Error("Serve l'email o il codice fiscale del paziente");
+    }
 
+    // The fiscal code identifies a person; the email is the fallback. Never
+    // look up an empty value: every patient without an email would match.
     let patient: Record<string, any> | null = null;
     try {
-      patient = await this.patientService.getPatientByEmail(input.email);
+      if (fiscalCode) {
+        patient = await this.patientService.getPatientByFiscalCode(fiscalCode);
+      }
+      if (patient === null && email) {
+        patient = await this.patientService.getPatientByEmail(email);
+      }
     } catch (error) {
-      console.error("Error fetching patient by email:", error);
+      console.error("Error looking up the patient:", error);
     }
 
     if (patient === null) {
       // Creating a new patient if not found
       // If fiscal code is provided, parse it to extract data
-      const fiscalCodeData = input.fiscalCode
-        ? parseFiscalCode(input.fiscalCode)
-        : null;
+      const fiscalCodeData = fiscalCode ? parseFiscalCode(fiscalCode) : null;
 
       patient = await this.patientService.createPatient({
-        email: input.email,
-        fiscalCode: input.fiscalCode ?? null,
+        email: email ?? "",
+        fiscalCode,
         name: input.firstName || fiscalCodeData?.name || "",
         surname: input.lastName || fiscalCodeData?.surname || "",
         sex: fiscalCodeData?.sex || "",

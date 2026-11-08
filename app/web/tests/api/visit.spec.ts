@@ -209,3 +209,40 @@ test("can get visits by template id", async ({ page }) => {
 //   expect(visits2024.length).toBe(1);
 //   expect(visits2024[0].id).not.toBe(visits2023[0].id);
 // });
+
+test("keeps patients without an email apart by fiscal code", async ({
+  page,
+}) => {
+  const api = await getApiHandle(page);
+  const patientIds = await page.evaluate(async (handle: Api) => {
+    const first = await handle.createVisit({ fiscalCode: "RDRTLS11L41G202H" });
+    const second = await handle.createVisit({ fiscalCode: "RSSMRA80A01H501U" });
+    const again = await handle.createVisit({ fiscalCode: "rdrtls11l41g202h" });
+    return [first.patientId, second.patientId, again.patientId];
+  }, api);
+  expect(patientIds[0]).not.toBe(patientIds[1]);
+  expect(patientIds[2]).toBe(patientIds[0]);
+});
+
+test("still finds the patient by email", async ({ page }) => {
+  const api = await getApiHandle(page);
+  const patientIds = await page.evaluate(async (handle: Api) => {
+    const first = await handle.createVisit({ email: "anna@example.com" });
+    const again = await handle.createVisit({ email: "anna@example.com" });
+    return [first.patientId, again.patientId];
+  }, api);
+  expect(patientIds[1]).toBe(patientIds[0]);
+});
+
+test("refuses a visit without email or fiscal code", async ({ page }) => {
+  const api = await getApiHandle(page);
+  const error = await page.evaluate(async (handle: Api) => {
+    try {
+      await handle.createVisit({ email: " ", fiscalCode: null });
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }, api);
+  expect(error).toContain("codice fiscale");
+});
