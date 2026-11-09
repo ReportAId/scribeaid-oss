@@ -25,15 +25,24 @@ export class ServerPatientRepository implements IPatientRepository {
   }
 
   async getByEmail(email: string): Promise<PatientData | null> {
-    if (!email.trim()) return null;
-    const [patient] = await apiList<PatientData>("/patients", { email });
-    return patient ?? null;
+    return this.findOne({ email });
   }
 
   async getByFiscalCode(fiscalCode: string): Promise<PatientData | null> {
-    if (!fiscalCode.trim()) return null;
-    const [patient] = await apiList<PatientData>("/patients", { fiscalCode });
-    return patient ?? null;
+    return this.findOne({ fiscalCode });
+  }
+
+  // Identifiers go in the request body, never in the URL (access logs).
+  private async findOne(
+    search: { email: string } | { fiscalCode: string },
+  ): Promise<PatientData | null> {
+    if (!Object.values(search)[0]?.trim()) return null;
+    const { items } = await apiRequest<{ items: PatientData[] }>(
+      "POST",
+      "/patients/search",
+      { body: search },
+    );
+    return items[0] ?? null;
   }
 
   async getAll(): Promise<PatientData[]> {

@@ -338,40 +338,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "email",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 320,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Email"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fiscal_code",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 16,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Fiscal Code"
-            }
-          },
-          {
-            "in": "query",
             "name": "doctor_id",
             "required": false,
             "schema": {
@@ -520,6 +486,68 @@
           }
         },
         "summary": "Create Patient",
+        "tags": [
+          "v1"
+        ]
+      }
+    },
+    "/api/v1/patients/search": {
+      "post": {
+        "description": "Exact lookup by email and/or fiscal code (both trimmed; codes upper-cased).",
+        "operationId": "search_patients_api_v1_patients_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientMatches"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Search Patients",
         "tags": [
           "v1"
         ]
@@ -1861,6 +1889,22 @@
       "title": "PatientCreate",
       "type": "object"
     },
+    "PatientMatches": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/PatientResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "PatientMatches",
+      "type": "object"
+    },
     "PatientResponse": {
       "properties": {
         "birth_date": {
@@ -1972,6 +2016,36 @@
         "updated_at"
       ],
       "title": "PatientResponse",
+      "type": "object"
+    },
+    "PatientSearch": {
+      "properties": {
+        "email": {
+          "anyOf": [
+            {
+              "maxLength": 320,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Email"
+        },
+        "fiscal_code": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fiscal Code"
+        }
+      },
+      "title": "PatientSearch",
       "type": "object"
     },
     "PatientSummaryUpdate": {
