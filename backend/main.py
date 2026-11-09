@@ -1,3 +1,4 @@
+import asyncio
 import os
 import time
 import json
@@ -810,7 +811,9 @@ async def transcribe_audio(
                 "Questa è una conversazione medica in italiano. Trascrivi accuratamente tutti i termini medici e clinici."
             )
 
-        result = client.audio.transcriptions.create(**transcription_kwargs)
+        result = await asyncio.to_thread(
+            client.audio.transcriptions.create, **transcription_kwargs
+        )
         text = (result.text or "").strip()
 
         if text in WHISPER_HALLUCINATIONS:
@@ -849,6 +852,75 @@ async def transcribe_audio(
     except Exception as e:
         _log_exception("audio_transcription_failed", e, model=_TRANSCRIPTION_MODEL)
         return {"error": f"Trascrizione fallita: {e}"}
+
+
+# Chunks smaller than this carry no speech (a few hundred bytes of WebM header).
+_MIN_AUDIO_CHUNK_BYTES = 1024
+_TRANSCRIPTION_PROMPT = (
+    "Questa è una conversazione medica in italiano. "
+    "Trascrivi accuratamente tutti i termini medici e clinici."
+)
+
+
+def _audio_format_from_mime(mime: Any) -> str:
+    mime = str(mime or "").lower()
+    if "webm" in mime:
+        return "webm"
+    if "m4a" in mime:
+        return "m4a"
+    if "mp3" in mime or "mpeg" in mime or "mpga" in mime:
+        return "mp3"
+    return "wav"
+
+
+def _transcribe_audio_chunk(client: OpenAI, audio_bytes: bytes, audio_format: str) -> str:
+    """Transcode one chunk to 16 kHz mono WAV and transcribe it. Blocking."""
+    import tempfile
+
+    paths: List[str] = []
+    try:
+        with tempfile.NamedTemporaryFile(suffix=f".{audio_format}", delete=False) as tmp:
+            tmp.write(audio_bytes)
+            paths.append(tmp.name)
+        transcribe_path = tmp.name
+        if audio_format != "wav":
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as out_wav:
+                paths.append(out_wav.name)
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                     "-i", tmp.name, "-ar", "16000", "-ac", "1", "-f", "wav", out_wav.name],
+                    check=True,
+                    timeout=30,
+                )
+                transcribe_path = out_wav.name
+            except Exception as conv_err:
+                _log_event(
+                    logging.WARNING,
+                    "audio_transcoding_failed",
+                    error_type=type(conv_err).__name__,
+                    audio_format=audio_format,
+                )
+        with open(transcribe_path, "rb") as f:
+            kwargs: Dict[str, Any] = {
+                "model": _TRANSCRIPTION_MODEL,
+                "file": f,
+                "language": "it",
+            }
+            if _TRANSCRIPTION_MODEL not in _DIARIZATION_MODELS:
+                kwargs["prompt"] = _TRANSCRIPTION_PROMPT
+            result = client.audio.transcriptions.create(**kwargs)
+        return (result.text or "").strip()
+    finally:
+        for p in paths:
+            try:
+                os.unlink(p)
+            except OSError as ce:
+                _log_event(
+                    logging.WARNING,
+                    "temporary_audio_cleanup_failed",
+                    error_type=type(ce).__name__,
+                )
 
 
 # WebSocket endpoint for streaming transcription
@@ -893,155 +965,78 @@ async def websocket_transcribe(websocket: WebSocket):
                 audio_data = data.get("audio")
                 if audio_data:
                     try:
-                        # Note: For real streaming, you'd need to implement
-                        # audio buffering and streaming transcription
-                        # This is a simplified version that processes chunks
-
-                        # Create temporary file for the chunk
-                        import tempfile
                         import base64
 
                         audio_bytes = base64.b64decode(audio_data)
-
-                        # Determine file extension from MIME (if provided by client)
-                        mime = str(data.get("mime") or "").lower()
-                        ext = ".wav"
-                        if "webm" in mime:
-                            ext = ".webm"
-                        elif "m4a" in mime:
-                            ext = ".m4a"
-                        elif "mp3" in mime or "mpeg" in mime or "mpga" in mime:
-                            ext = ".mp3"
-                        audio_format = ext.removeprefix(".")
+                        audio_format = _audio_format_from_mime(data.get("mime"))
                         _log_event(
                             logging.INFO,
                             "transcription_chunk_received",
                             input_bytes=len(audio_bytes),
                             audio_format=audio_format,
                         )
+                        if len(audio_bytes) < _MIN_AUDIO_CHUNK_BYTES:
+                            # A near-empty chunk (e.g. stop right after a restart)
+                            # has no speech and OpenAI rejects it with a 400.
+                            _log_event(
+                                logging.INFO,
+                                "transcription_chunk_filtered",
+                                reason="too_small",
+                            )
+                            continue
 
-                        with tempfile.NamedTemporaryFile(
-                            suffix=ext, delete=False
-                        ) as tmp_file:
-                            tmp_file.write(audio_bytes)
-                            tmp_file.flush()
-                            input_path = tmp_file.name
-
-                        # If not WAV, transcode to 16kHz mono WAV for maximum compatibility
-                        to_cleanup_paths = [input_path]
-                        transcribe_path = input_path
-                        if not input_path.lower().endswith(".wav"):
-                            try:
-                                with tempfile.NamedTemporaryFile(
-                                    suffix=".wav", delete=False
-                                ) as out_wav:
-                                    out_path = out_wav.name
-                                cmd = [
-                                    "ffmpeg",
-                                    "-hide_banner",
-                                    "-loglevel",
-                                    "error",
-                                    "-y",
-                                    "-i",
-                                    input_path,
-                                    "-ar",
-                                    "16000",
-                                    "-ac",
-                                    "1",
-                                    "-f",
-                                    "wav",
-                                    out_path,
-                                ]
-                                subprocess.run(cmd, check=True)
-                                transcribe_path = out_path
-                                to_cleanup_paths.append(out_path)
-                            except Exception as conv_err:
-                                _log_event(
-                                    logging.WARNING,
-                                    "audio_transcoding_failed",
-                                    error_type=type(conv_err).__name__,
-                                    audio_format=audio_format,
-                                )
-                                transcribe_path = input_path
-
-                        # Transcribe the chunk
+                        # The OpenAI SDK and ffmpeg are blocking: run them in a
+                        # thread so one visit does not stall every other request.
                         chunk_start_time = time.time()
-                        with open(transcribe_path, "rb") as f:
-                            transcription_kwargs = {
-                                "model": _TRANSCRIPTION_MODEL,
-                                "file": f,
-                                "language": "it",
-                            }
-                            if _TRANSCRIPTION_MODEL not in _DIARIZATION_MODELS:
-                                transcription_kwargs[
-                                    "prompt"
-                                ] = "Questa è una conversazione medica in italiano. Trascrivi accuratamente tutti i termini medici e clinici."
+                        chunk_text = await asyncio.to_thread(
+                            _transcribe_audio_chunk, client, audio_bytes, audio_format
+                        )
+                        processing_time = time.time() - chunk_start_time
 
-                            result = client.audio.transcriptions.create(
-                                **transcription_kwargs
+                        # Stima durata audio: ~5 secondi per chunk standard
+                        estimated_audio_duration = 5.0
+                        chunk_cost = _calculate_transcription_cost(
+                            _TRANSCRIPTION_MODEL, estimated_audio_duration
+                        )
+                        total_session_cost += chunk_cost
+                        _log_operation_cost(
+                            "Streaming Transcription Chunk",
+                            _TRANSCRIPTION_MODEL,
+                            chunk_cost,
+                            {
+                                "Audio bytes": len(audio_bytes),
+                                "Tempo elaborazione": f"{processing_time:.2f} secondi",
+                                "Costo sessione totale": f"${total_session_cost:.6f}",
+                            },
+                        )
+
+                        if chunk_text and chunk_text not in WHISPER_HALLUCINATIONS:
+                            accumulated_text += (
+                                " " if accumulated_text else ""
+                            ) + chunk_text
+                            _log_event(
+                                logging.INFO,
+                                "transcription_chunk_completed",
+                                model=_TRANSCRIPTION_MODEL,
+                                duration_ms=int(processing_time * 1000),
+                                output_chars=len(chunk_text),
+                                accumulated_chars=len(accumulated_text),
                             )
-
-                            # Calcola durata elaborazione e logga costo (approssimazione con durata dei chunk)
-                            processing_time = time.time() - chunk_start_time
-
-                            # Stima durata audio dal numero di byte (approssimazione: ~4 secondi per chunk standard)
-                            estimated_audio_duration = 4.0  # secondi stimati per chunk
-                            chunk_cost = _calculate_transcription_cost(
-                                _TRANSCRIPTION_MODEL, estimated_audio_duration
-                            )
-
-                            total_session_cost += chunk_cost
-                            _log_operation_cost(
-                                "Streaming Transcription Chunk",
-                                _TRANSCRIPTION_MODEL,
-                                chunk_cost,
-                                {
-                                    "Audio bytes": len(audio_bytes),
-                                    "Durata stimata": f"{estimated_audio_duration:.1f} secondi",
-                                    "Tempo elaborazione": f"{processing_time:.2f} secondi",
-                                    "Costo sessione totale": f"${total_session_cost:.6f}",
-                                },
-                            )
-
-                            # Clean up temp files
-                            for p in to_cleanup_paths:
-                                try:
-                                    os.unlink(p)
-                                except Exception as ce:
-                                    _log_event(
-                                        logging.WARNING,
-                                        "temporary_audio_cleanup_failed",
-                                        error_type=type(ce).__name__,
-                                    )
-
-                            chunk_text = (result.text or "").strip()
-
-                            if chunk_text and chunk_text not in WHISPER_HALLUCINATIONS:
-                                accumulated_text += (
-                                    " " if accumulated_text else ""
-                                ) + chunk_text
-
-                                # Send transcription update to client
-                                response = {
-                                    "type": "transcription_chunk",
-                                    "text": chunk_text,
-                                    "accumulated": accumulated_text,
-                                }
-                                _log_event(
-                                    logging.INFO,
-                                    "transcription_chunk_completed",
-                                    model=_TRANSCRIPTION_MODEL,
-                                    duration_ms=int(processing_time * 1000),
-                                    output_chars=len(chunk_text),
-                                    accumulated_chars=len(accumulated_text),
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": "transcription_chunk",
+                                        "text": chunk_text,
+                                        "accumulated": accumulated_text,
+                                    }
                                 )
-                                await websocket.send_text(json.dumps(response))
-                            else:
-                                _log_event(
-                                    logging.INFO,
-                                    "transcription_chunk_filtered",
-                                    reason="empty_or_hallucination",
-                                )
+                            )
+                        else:
+                            _log_event(
+                                logging.INFO,
+                                "transcription_chunk_filtered",
+                                reason="empty_or_hallucination",
+                            )
 
                     except Exception as e:
                         _log_exception(
@@ -1057,7 +1052,6 @@ async def websocket_transcribe(websocket: WebSocket):
                                 }
                             )
                         )
-
             elif data.get("type") == "stop":
                 # Send final accumulated transcription
                 # Log del costo totale della sessione
