@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { AudioRecorder } from "./VisitRecording/AudioRecorder";
 import { TranscriptPreview } from "./VisitRecording/TranscriptPreview";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getApi } from "@/lib/utils";
 import { PatientView } from "@/components/PatientView";
 import { PageSection } from "@/components/PageSection";
@@ -16,10 +16,39 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ReportData } from "shared-types";
+import type { ReportData, VisitCheck } from "shared-types";
 import { Button } from "@/components/ui/button";
 import { VisitNotes } from "./VisitRecording/VisitNotes";
-import { NotMedicalContentError } from "shared-browser";
+import {
+  ReportProgress,
+  type ReportProgressState,
+} from "./VisitRecording/ReportProgress";
+
+// Measured on scribe with gpt-5: ~20 s for a short visit, ~85 s for a
+// 30-minute one (28k characters of transcript).
+function estimateReportSeconds(transcription: string) {
+  return Math.round(15 + transcription.length / 400);
+}
+import {
+  NotMedicalContentError,
+  VisitCheckWarningError,
+  clearAudioBackup,
+  readAudioBackup,
+  transcribeAudioBackup,
+} from "shared-browser";
+
+// The live transcript has gaps: rebuild it from the whole-visit backup.
+// Falls back to the live text if the backup is missing or fails.
+async function transcriptFromBackup(live: string) {
+  try {
+    const recording = await readAudioBackup();
+    if (!recording) return live;
+    return (await transcribeAudioBackup(recording)) || live;
+  } catch {
+    console.error("Could not transcribe the audio backup");
+    return live;
+  }
+}
 
 export default function VisitRecording() {
   const params = useParams();
@@ -31,38 +60,97 @@ export default function VisitRecording() {
     isPending: reportPending,
   } = useNewReport();
   const [waitModalOpen, setWaitModalOpen] = useState(false);
-  const [notMedicalModalOpen, setNotMedicalModalOpen] = useState(false);
+  // Steps shown between Stop and the finished report.
+  const [progress, setProgress] = useState<ReportProgressState | null>(null);
+  // Set when live transcription reported a problem during this recording.
+  const liveProblem = useRef(false);
+  // A transcription session is open, so Stop will lead to a report.
+  const transcribing = useRef(false);
+  const [notVisitReason, setNotVisitReason] = useState<string | null>(null);
+  const [warning, setWarning] = useState<{
+    visitCheck: VisitCheck;
+    transcription: string;
+  } | null>(null);
+  // Report generation failed for another reason (network, server, timeout).
+  const [failure, setFailure] = useState<{
+    transcription: string;
+    confirmed: boolean;
+    empty: boolean;
+  } | null>(null);
 
   // Lock edits when there is already a pending or existing report
   const locked =
     reportPending || createdReport != null || visit?.reportId != null;
 
-  useEffect(() => {
-    if (!visit) return;
-    const visitId = visit.id;
-    const api = getApi();
-    const unsub = api.onTranscriptionComplete(async (content) => {
+  const visitId = visit?.id;
+  const createReport = useCallback(
+    (transcription: string, confirmed: boolean) => {
+      if (!visitId) return;
       setWaitModalOpen(true);
+      setProgress((previous) => ({
+        phase: "writing",
+        recovered: previous?.recovered ?? false,
+        writingSince: Date.now(),
+        estimateSeconds: estimateReportSeconds(transcription),
+      }));
       newReport(
+        { visitId, recordingUrl: null, transcription, confirmed },
         {
-          visitId,
-          recordingUrl: null,
-          transcription: content,
-        },
-        {
+          onSuccess: () => {
+            setProgress(null);
+            clearAudioBackup().catch(() => {});
+          },
           onError: (error) => {
+            setProgress(null);
             setWaitModalOpen(false);
             if (error instanceof NotMedicalContentError) {
-              setNotMedicalModalOpen(true);
+              setNotVisitReason(error.message);
+            } else if (error instanceof VisitCheckWarningError) {
+              setWarning({ visitCheck: error.visitCheck, transcription });
+            } else {
+              setFailure({
+                transcription,
+                confirmed,
+                empty: !transcription.trim(),
+              });
             }
           },
         },
       );
-    });
-    return () => {
-      unsub();
-    };
-  }, [visit, newReport]);
+    },
+    [visitId, newReport],
+  );
+
+  useEffect(() => {
+    const api = getApi();
+    const unsub = [
+      api.onTranscriptionStart(() => {
+        liveProblem.current = false;
+        transcribing.current = true;
+      }),
+      // Show the wait dialog from the moment Stop is pressed, not only once
+      // the final transcription arrives a few seconds later.
+      api.onRecordingStop(() => {
+        if (!transcribing.current) return;
+        setProgress({ phase: "closing", recovered: false });
+        setWaitModalOpen(true);
+      }),
+      api.onTranscriptionError(() => {
+        liveProblem.current = true;
+      }),
+      api.onTranscriptionComplete(async (content) => {
+        transcribing.current = false;
+        let transcription = content;
+        if (liveProblem.current || !content.trim()) {
+          setProgress({ phase: "recovering", recovered: true });
+          setWaitModalOpen(true);
+          transcription = await transcriptFromBackup(content);
+        }
+        createReport(transcription, false);
+      }),
+    ];
+    return () => unsub.forEach((u) => u());
+  }, [createReport]);
 
   if (isLoading) {
     return <PageShell>Caricamento della visita...</PageShell>;
@@ -70,7 +158,6 @@ export default function VisitRecording() {
   if (isError) {
     return <PageShell>Errore nel caricamento della visita.</PageShell>;
   }
-  const visitId = visit?.id;
   if (!visitId) {
     return <PageShell>Visita non trovata.</PageShell>;
   }
@@ -81,10 +168,30 @@ export default function VisitRecording() {
         open={waitModalOpen}
         onOpenChange={setWaitModalOpen}
         createdReport={createdReport}
+        progress={progress}
       />
       <NotMedicalModal
-        open={notMedicalModalOpen}
-        onOpenChange={setNotMedicalModalOpen}
+        reason={notVisitReason}
+        onClose={() => setNotVisitReason(null)}
+      />
+      <VisitCheckWarningModal
+        visitCheck={warning?.visitCheck ?? null}
+        onCancel={() => setWarning(null)}
+        onConfirm={() => {
+          if (!warning) return;
+          setWarning(null);
+          createReport(warning.transcription, true);
+        }}
+      />
+      <ReportFailedModal
+        empty={failure?.empty ?? false}
+        open={failure != null}
+        onClose={() => setFailure(null)}
+        onRetry={() => {
+          if (!failure) return;
+          setFailure(null);
+          createReport(failure.transcription, failure.confirmed);
+        }}
       />
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_2fr] justify-start">
         <div className="flex flex-col gap-4">
@@ -107,13 +214,32 @@ function WaitModalOpen({
   open,
   onOpenChange,
   createdReport,
+  progress,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  createdReport?: ReportData;
+  createdReport?: ReportData & { visitCheck?: VisitCheck };
+  progress: ReportProgressState | null;
 }) {
   let content;
-  if (createdReport) {
+  if (progress) {
+    content = (
+      <DialogContent
+        // Closing it mid-way would hide the progress, not stop the work.
+        className="[&>button:last-child]:hidden"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Creazione del referto in corso</DialogTitle>
+          <DialogDescription className="sr-only">
+            Avanzamento della creazione del referto
+          </DialogDescription>
+        </DialogHeader>
+        <ReportProgress state={progress} />
+      </DialogContent>
+    );
+  } else if (createdReport) {
     content = (
       <DialogContent>
         <DialogHeader>
@@ -121,6 +247,12 @@ function WaitModalOpen({
           <DialogDescription>
             Il referto è stato creato con successo.
           </DialogDescription>
+          {createdReport.visitCheck?.verdict === "dictation" && (
+            <p className="text-sm text-amber-700">
+              La registrazione sembra una dettatura senza il paziente: rivedi il
+              referto con attenzione.
+            </p>
+          )}
         </DialogHeader>
         <DialogFooter>
           <Button asChild>
@@ -150,26 +282,100 @@ function WaitModalOpen({
 }
 
 function NotMedicalModal({
-  open,
-  onOpenChange,
+  reason,
+  onClose,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  reason: string | null;
+  onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={reason != null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Contenuto non medico rilevato</DialogTitle>
+          <DialogTitle>Non sembra una visita medica</DialogTitle>
           <DialogDescription>
-            La trascrizione non sembra contenere una conversazione
-            medico-paziente. Il referto non verrà generato.
+            Il referto non verrà generato. {reason}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={onClose}>
             Chiudi
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReportFailedModal({
+  open,
+  empty,
+  onClose,
+  onRetry,
+}: {
+  open: boolean;
+  empty: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {empty
+              ? "Nessun testo trascritto"
+              : "Creazione del referto non riuscita"}
+          </DialogTitle>
+          <DialogDescription>
+            {empty
+              ? "La registrazione non contiene parlato riconoscibile. Controlla che il microfono funzioni e registra di nuovo."
+              : "Si è verificato un errore di connessione o del server. La trascrizione è stata conservata: puoi riprovare senza registrare di nuovo."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Chiudi
+          </Button>
+          {!empty && <Button onClick={onRetry}>Riprova</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VisitCheckWarningModal({
+  visitCheck,
+  onCancel,
+  onConfirm,
+}: {
+  visitCheck: VisitCheck | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const failed = visitCheck?.verdict === "check_failed";
+  return (
+    <Dialog
+      open={visitCheck != null}
+      onOpenChange={(open) => !open && onCancel()}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {failed
+              ? "Verifica automatica non riuscita"
+              : "Non è chiaro se sia una visita"}
+          </DialogTitle>
+          <DialogDescription>
+            {visitCheck?.reason} Puoi annullare oppure generare comunque il
+            referto e controllarlo con attenzione.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            Annulla
+          </Button>
+          <Button onClick={onConfirm}>Prosegui comunque</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

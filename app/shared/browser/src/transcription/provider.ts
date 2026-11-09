@@ -43,78 +43,152 @@ export class TranscriptionProvider implements ITranscriptionProvider {
     return filtered;
   }
 
+  // Text of every chunk received in this session. The final text is built
+  // from it, so it survives reconnects (each one is a new server session).
+  private parts: string[] = [];
+  // Messages sent while disconnected, flushed on (re)connect.
+  private queue: string[] = [];
+  private done = false;
+  private reconnectAttempts = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopTimeoutMs = 30_000;
+
   init() {
+    this.parts = [];
+    this.queue = [];
+    this.done = false;
+    this.reconnectAttempts = 0;
+    return this.connect(true);
+  }
+
+  private connect(first: boolean) {
     return new Promise<void>((resolve, reject) => {
-      this.ws = new WebSocket(this.url);
+      const ws = new WebSocket(this.url);
+      this.ws = ws;
+      let opened = false;
 
-      this.ws.onmessage = (event) => {
-        const data = this.parseMessage(event);
-        if (data?.chunk) {
-          this.logger.debug("Transcription chunk received", {
-            characters: data.chunk.length,
-          });
-          const filteredChunk = this.filterHallucinations(data.chunk);
-          this.chunkListeners.forEach((callback) => callback(filteredChunk));
-        } else if (data?.final) {
-          this.logger.debug("Final transcription received", {
-            characters: data.final.length,
-          });
-          this.completeListeners.forEach((callback) => callback(data.final));
-        } else if (data?.error) {
-          this.logger.error("Transcription service error received");
-          this.errorListeners.forEach((callback) => callback(data.error));
+      ws.onmessage = (event) => this.handleMessage(event);
+
+      ws.onopen = () => {
+        opened = true;
+        this.reconnectAttempts = 0;
+        if (first) {
+          this.logger.info("WebSocket connection established");
+          this.startListeners.forEach((callback) => callback());
         } else {
-          this.logger.error("Unknown WebSocket message format received");
+          this.logger.info("WebSocket reconnected");
         }
-      };
-
-      this.ws.onopen = () => {
-        this.logger.info("WebSocket connection established");
-        this.startListeners.forEach((callback) => callback());
+        const pending = this.queue;
+        this.queue = [];
+        pending.forEach((message) => ws.send(message));
         resolve();
       };
 
-      this.ws.onerror = () => {
+      ws.onerror = () => {
         this.logger.error("WebSocket error observed");
+        // The first connection failing is reported to the caller; only drops
+        // after a successful start are retried.
+        if (first && !opened) this.done = true;
         reject(new Error("WebSocket connection error"));
       };
+
+      // A drop mid-visit (network, sleep, server restart): reconnect and keep
+      // queueing audio meanwhile, instead of silently losing the rest.
+      ws.onclose = () => {
+        if (this.ws !== ws || this.done) return;
+        this.logger.warn("WebSocket closed unexpectedly, reconnecting");
+        // Chunks in flight when the connection dropped may be lost.
+        this.errorListeners.forEach((callback) =>
+          callback(new Error("Connessione alla trascrizione interrotta.")),
+        );
+        this.scheduleReconnect();
+      };
     });
+  }
+
+  private scheduleReconnect() {
+    if (this.reconnectTimer || this.done) return;
+    const delay = Math.min(1_000 * 2 ** this.reconnectAttempts, 10_000);
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect(false).catch(() => {
+        // onclose follows the failed attempt and schedules the next one
+      });
+    }, delay);
+  }
+
+  private send(message: string) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(message);
+    } else {
+      this.logger.warn("WebSocket not connected, queueing message");
+      this.queue.push(message);
+    }
+  }
+
+  private finish() {
+    if (this.done) return;
+    this.done = true;
+    if (this.stopTimer) clearTimeout(this.stopTimer);
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.stopTimer = null;
+    this.reconnectTimer = null;
+    const fullText = this.parts.join(" ");
+    this.logger.debug("Final transcription ready", {
+      characters: fullText.length,
+    });
+    this.completeListeners.forEach((callback) => callback(fullText));
+    this.ws?.close();
+  }
+
+  private handleMessage(event: MessageEvent) {
+    const data = this.parseMessage(event);
+    if (data?.chunk) {
+      this.logger.debug("Transcription chunk received", {
+        characters: data.chunk.length,
+      });
+      this.parts.push(data.chunk);
+      const filteredChunk = this.filterHallucinations(data.chunk);
+      this.chunkListeners.forEach((callback) => callback(filteredChunk));
+    } else if (data?.final !== undefined) {
+      this.finish();
+    } else if (data?.error) {
+      this.logger.error("Transcription service error received");
+      this.errorListeners.forEach((callback) => callback(data.error));
+    } else {
+      this.logger.error("Unknown WebSocket message format received");
+    }
   }
 
   async stop() {
     this.logger.info("Stopping transcription");
-    this.sendStopSignal();
-  }
-
-  sendStopSignal() {
-    if (!this.ws) {
-      this.logger.error("Cannot send stop signal: WebSocket not initialized");
-      return;
-    }
-    if (this.ws.readyState !== this.ws.OPEN) {
-      this.logger.error("Cannot send stop signal: WebSocket not connected");
-    }
-    this.logger.debug("Sending stop signal to transcription service");
-    const message = JSON.stringify({ type: "stop" });
-    this.ws.send(message);
+    this.send(JSON.stringify({ type: "stop" }));
+    // Never leave the visit hanging: if the server does not answer (still
+    // disconnected, or stuck), finish with the text received so far.
+    this.stopTimer = setTimeout(() => {
+      if (this.done) return;
+      this.logger.error("No final transcription, finishing with partial text");
+      this.errorListeners.forEach((callback) =>
+        callback(
+          new Error(
+            "Il server di trascrizione non ha risposto: la trascrizione potrebbe essere incompleta.",
+          ),
+        ),
+      );
+      this.finish();
+    }, this.stopTimeoutMs);
   }
 
   sendAudioChunk(audio: string, mime: string) {
-    if (!this.ws) {
-      this.logger.error("Cannot send audio chunk: WebSocket not initialized");
-      return;
-    }
-    if (this.ws.readyState !== this.ws.OPEN) {
-      this.logger.error("Cannot send audio chunk: WebSocket not connected");
-    }
-
-    const message = JSON.stringify({
-      type: "audio_chunk",
-      audio, // Base64 encoded audio data
-      mime, // MIME type of the audio data
-    });
-
-    this.ws.send(message);
+    this.send(
+      JSON.stringify({
+        type: "audio_chunk",
+        audio, // Base64 encoded audio data
+        mime, // MIME type of the audio data
+      }),
+    );
   }
 
   onStart(callback: () => void): () => void {
@@ -159,7 +233,7 @@ export class TranscriptionProvider implements ITranscriptionProvider {
       if (message.type === "transcription_chunk") {
         return { chunk: message.text };
       } else if (message.type === "final_transcription") {
-        return { final: message.text };
+        return { final: message.text ?? "" };
       } else if (message.type === "error") {
         return { error: new Error(message.message) };
       } else {

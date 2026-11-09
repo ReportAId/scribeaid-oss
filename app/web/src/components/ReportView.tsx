@@ -16,6 +16,9 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { UncertainWordsDialog } from "./UncertainWordsDialog";
+import { countUncertain } from "@/lib/uncertain";
+import { useAutosave, type SaveState } from "@/lib/report-autosave";
 
 export function ReportView({
   report,
@@ -71,9 +74,13 @@ function ReportSection({
 
   const copyTimeoutRef = useRef<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const blurTimeoutRef = useRef<number | null>(null);
 
-  const { mutate } = useEditReportSection();
+  const { mutateAsync } = useEditReportSection();
+  const { state: saveState, flush } = useAutosave(
+    content,
+    initialContent,
+    (value) => mutateAsync({ reportId, sectionId: section.id, content: value }),
+  );
 
   useEffect(() => {
     return () => {
@@ -84,13 +91,7 @@ function ReportSection({
   }, []);
 
   const saveContent = () => {
-    if ((section.content ?? "").trim() !== content.trim()) {
-      mutate({
-        reportId,
-        sectionId: section.id,
-        content,
-      });
-    }
+    void flush();
     setEditing(false);
   };
 
@@ -104,6 +105,14 @@ function ReportSection({
       });
       textareaRef.current?.focus();
     }
+  };
+
+  const [confirmCopy, setConfirmCopy] = useState(0);
+  const uncertain = countUncertain(content);
+
+  const onCopy = () => {
+    if (uncertain > 0) setConfirmCopy(uncertain);
+    else copyToClipboard();
   };
 
   const copyToClipboard = () => {
@@ -134,15 +143,7 @@ function ReportSection({
     }
   };
 
-  const blurSave = () => {
-    if (blurTimeoutRef.current) {
-      clearTimeout(blurTimeoutRef.current);
-    }
-    blurTimeoutRef.current = setTimeout(() => {
-      saveContent();
-      blurTimeoutRef.current = null;
-    }, 200) as unknown as number;
-  };
+  const blurSave = () => saveContent();
 
   const previewText = content.trim();
   const preview = previewText.length > 0 ? truncate(previewText, 80) : "Vuota";
@@ -165,6 +166,13 @@ function ReportSection({
                   {section.title || "Sezione"}
                 </span>
                 <span className="text-xs text-muted-foreground">{preview}</span>
+                {uncertain > 0 && (
+                  <span className="mt-1 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                    {uncertain === 1
+                      ? "1 parola da verificare [?]"
+                      : `${uncertain} parole da verificare [?]`}
+                  </span>
+                )}
               </span>
               <ChevronDown
                 className={cn(
@@ -176,7 +184,8 @@ function ReportSection({
             </button>
           </CollapsibleTrigger>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <SaveStatus state={saveState} onRetry={() => void flush()} />
           <Button
             variant="outline"
             size="icon"
@@ -188,13 +197,22 @@ function ReportSection({
           <Button
             variant="outline"
             size="icon"
-            onClick={copyToClipboard}
+            onClick={onCopy}
             aria-label={copied ? "Copiato" : "Copia"}
           >
             {copied ? <ClipboardCheck /> : <Clipboard />}
           </Button>
         </div>
       </div>
+      <UncertainWordsDialog
+        count={confirmCopy}
+        action="Copia"
+        onCancel={() => setConfirmCopy(0)}
+        onConfirm={() => {
+          setConfirmCopy(0);
+          copyToClipboard();
+        }}
+      />
       <CollapsibleContent className="space-y-2 pt-2">
         <div>
           <textarea
@@ -223,4 +241,29 @@ function truncate(value: string, maxLength: number) {
     return ellipsis.slice(0, maxLength);
   }
   return `${value.slice(0, maxLength - ellipsis.length)}${ellipsis}`;
+}
+
+function SaveStatus({
+  state,
+  onRetry,
+}: {
+  state: SaveState;
+  onRetry: () => void;
+}) {
+  if (state === "idle") return null;
+  if (state === "error") {
+    return (
+      <span role="alert" className="text-xs text-destructive">
+        Non salvato.{" "}
+        <button type="button" className="underline" onClick={onRetry}>
+          Riprova
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span role="status" className="text-xs text-muted-foreground">
+      {state === "saving" ? "Salvataggio…" : "✓ Salvato"}
+    </span>
+  );
 }

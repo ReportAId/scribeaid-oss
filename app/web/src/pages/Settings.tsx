@@ -7,6 +7,7 @@ import { NewTemplateModal } from "./Settings/NewTemplateModal";
 import { TemplateList } from "./Settings/TemplateList";
 import { useState } from "react";
 import { ClearStorageModal } from "./Settings/ClearStorageModal";
+import { VisitSettingsSection } from "./Settings/VisitSettingsSection";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import type { DoctorData } from "shared-types";
@@ -21,6 +22,7 @@ export default function Settings() {
         description="Gestisci le configurazioni dell'applicazione"
       />
       <TemplatesSection />
+      <VisitSettingsSection />
       <DoctorSection />
       <StorageSection />
     </PageShell>

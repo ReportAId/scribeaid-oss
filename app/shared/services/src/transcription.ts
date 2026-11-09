@@ -10,6 +10,7 @@ export class TranscriptionService implements ITranscriptionService {
   private processor: ITranscriptionProcessor;
   private isTranscribing: boolean = false;
   private error: string | null = null;
+  private unsubscribe: Array<() => void> = [];
 
   constructor(deps: {
     provider: ITranscriptionProvider;
@@ -43,13 +44,17 @@ export class TranscriptionService implements ITranscriptionService {
     this.isTranscribing = true;
     this.error = null;
     this.accumulated = "";
-    this.provider.onChunk((chunk) => {
-      this.accumulated += chunk;
-    });
-    this.provider.onError((err) => {
-      this.error = err.message;
-      this.isTranscribing = false;
-    });
+    // Register once per session: listeners left from earlier sessions would
+    // append every chunk more than once.
+    this.unsubscribe.forEach((unsub) => unsub());
+    this.unsubscribe = [
+      this.provider.onChunk((chunk) => {
+        this.accumulated += chunk;
+      }),
+      this.provider.onError((err) => {
+        this.error = err.message;
+      }),
+    ];
     return this.provider.init();
   }
 

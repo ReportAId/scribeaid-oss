@@ -42,3 +42,63 @@ test("can update app config", async ({ page }) => {
 
   expect(updatedConfig.greetingTemplate).toBe(newGreeting);
 });
+
+test("defaults to email identification with explicit consent", async ({
+  page,
+}) => {
+  const api = await getApiHandle(page);
+  const config = await page.evaluate(
+    (handle: Api) => handle.getAppConfig(),
+    api,
+  );
+  expect(config.patientIdentifier).toBe("email");
+  expect(config.requireConsent).toBe(true);
+});
+
+test("saves the visit settings without touching the rest", async ({ page }) => {
+  const api = await getApiHandle(page);
+  await page.evaluate(async (handle: Api) => {
+    await handle.setAppConfig({ greetingTemplate: "Ciao" });
+    await handle.setAppConfig({
+      patientIdentifier: "fiscalCode",
+      requireConsent: false,
+    });
+  }, api);
+  const config = await page.evaluate(
+    (handle: Api) => handle.getAppConfig(),
+    api,
+  );
+  expect(config).toMatchObject({
+    greetingTemplate: "Ciao",
+    patientIdentifier: "fiscalCode",
+    requireConsent: false,
+  });
+});
+
+test("keeps a config saved before the visit settings existed", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "appConfig",
+      JSON.stringify({
+        greetingTemplate: "Salve",
+        doctorFirstName: "Eric",
+        doctorLastName: "Topol",
+        doctorEmail: "eric@example.com",
+      }),
+    ),
+  );
+  const api = await getApiHandle(page);
+  const config = await page.evaluate(
+    (handle: Api) => handle.getAppConfig(),
+    api,
+  );
+  expect(config).toMatchObject({
+    greetingTemplate: "Salve",
+    doctorLastName: "Topol",
+    isConfigured: true,
+    patientIdentifier: "email",
+    requireConsent: true,
+  });
+});

@@ -10,6 +10,12 @@ import { PrintView } from "./ReportDetail/PrintView";
 import { useVisitById } from "@/lib/queries/visit-by-id";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useState } from "react";
+import { UncertainWordsDialog } from "@/components/UncertainWordsDialog";
+import { countUncertain } from "@/lib/uncertain";
+import { flushReportEdits, nextPaint } from "@/lib/report-autosave";
+import { useQueryClient } from "@tanstack/react-query";
+import { reportByIdQueryOptions } from "@/lib/queries/report-by-id";
 
 export default function ReportDetail() {
   const { reportId } = useParams();
@@ -55,11 +61,37 @@ function ReportDetailContent({ report }: { report: ReportData }) {
     isLoading: visitLoading,
     isError: visitError,
   } = useVisitById(visitId);
+  const [confirmPrint, setConfirmPrint] = useState(0);
+  const queryClient = useQueryClient();
+
+  const onPrint = async () => {
+    // Print what is on screen: save pending edits and read them back first.
+    await flushReportEdits();
+    const saved = await queryClient.fetchQuery(
+      reportByIdQueryOptions(report.id),
+    );
+    const uncertain = (saved?.sections ?? []).reduce(
+      (total, section) => total + countUncertain(section.content),
+      0,
+    );
+    // Let the print view re-render with the saved text before printing.
+    await nextPaint();
+    if (uncertain > 0) setConfirmPrint(uncertain);
+    else window.print();
+  };
 
   return (
-    <PageShell
-      menu={<Button onClick={() => window.print()}>Stampa Referto</Button>}
-    >
+    <PageShell menu={<Button onClick={onPrint}>Stampa Referto</Button>}>
+      <UncertainWordsDialog
+        count={confirmPrint}
+        action="Stampa"
+        onCancel={() => setConfirmPrint(0)}
+        onConfirm={() => {
+          setConfirmPrint(0);
+          // Let the dialog close before the print preview captures the page.
+          setTimeout(() => window.print(), 300);
+        }}
+      />
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_2fr] justify-start print:hidden">
         <div className="flex flex-col gap-4">
           <PatientSection visitId={visitId} />

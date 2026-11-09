@@ -10,6 +10,7 @@ export const newReportMutationOptions = mutationOptions({
     recordingUrl: string | null;
     transcription: string;
     doctorNotes?: string;
+    confirmed?: boolean;
   }) {
     const api = getApi();
     const newReport = await api.updateVisitAndCreateReport(input);

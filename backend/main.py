@@ -1,3 +1,4 @@
+import asyncio
 import os
 import time
 import json
@@ -28,6 +29,7 @@ if __package__:
     from .identity import CurrentIdentity, get_current_identity
     from .persistence import configure_persistence
     from .readiness import readiness_registry
+    from . import visit_guard
 else:
     from api import router as api_v1_router
     from api_contracts import install_api_error_handlers
@@ -35,6 +37,7 @@ else:
     from identity import CurrentIdentity, get_current_identity
     from persistence import configure_persistence
     from readiness import readiness_registry
+    import visit_guard
 
 
 @asynccontextmanager
@@ -160,6 +163,8 @@ class ReportRequest(BaseModel):
     transcriptionText: str
     doctorNotes: Optional[str] = None
     customTemplate: Optional[List[Dict[str, Any]]] = None  # Template sections custom per il report
+    # The doctor chose to go on after an "uncertain" or "check_failed" visit check.
+    confirmed: bool = False
 
 
 class SummarizeRequest(BaseModel):
@@ -303,7 +308,8 @@ _TRANSCRIPTION_MODEL: str = os.getenv(
     "OPENAI_TRANSCRIPTION_MODEL", "gpt-4o-transcribe"
 )
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
-_REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT", "low")
+_REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT") or "low"
+_VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL", "gpt-4.1-mini")
 
 # Speech-to-text can be pointed at any server exposing an OpenAI-compatible
 # /v1/audio/transcriptions endpoint — for instance a local deployment of
@@ -502,7 +508,7 @@ def _structured_completion(
             model=model,
             input=input_messages,
             text_format=response_model,
-            reasoning={"effort": "minimal"},
+            reasoning={"effort": _REASONING_EFFORT},
             max_output_tokens=max_output_tokens,
         )
 
@@ -805,7 +811,9 @@ async def transcribe_audio(
                 "Questa è una conversazione medica in italiano. Trascrivi accuratamente tutti i termini medici e clinici."
             )
 
-        result = client.audio.transcriptions.create(**transcription_kwargs)
+        result = await asyncio.to_thread(
+            client.audio.transcriptions.create, **transcription_kwargs
+        )
         text = (result.text or "").strip()
 
         if text in WHISPER_HALLUCINATIONS:
@@ -845,6 +853,155 @@ async def transcribe_audio(
         _log_exception("audio_transcription_failed", e, model=_TRANSCRIPTION_MODEL)
         return {"error": f"Trascrizione fallita: {e}"}
 
+
+# Chunks smaller than this carry no speech (a few hundred bytes of WebM header).
+_MIN_AUDIO_CHUNK_BYTES = 1024
+_TRANSCRIPTION_PROMPT = (
+    "Questa è una conversazione medica in italiano. "
+    "Trascrivi accuratamente tutti i termini medici e clinici."
+)
+
+
+def _audio_format_from_mime(mime: Any) -> str:
+    mime = str(mime or "").lower()
+    if "webm" in mime:
+        return "webm"
+    if "m4a" in mime:
+        return "m4a"
+    if "mp3" in mime or "mpeg" in mime or "mpga" in mime:
+        return "mp3"
+    return "wav"
+
+
+def _transcribe_audio_chunk(client: OpenAI, audio_bytes: bytes, audio_format: str) -> str:
+    """Transcode one chunk to 16 kHz mono WAV and transcribe it. Blocking."""
+    import tempfile
+
+    paths: List[str] = []
+    try:
+        with tempfile.NamedTemporaryFile(suffix=f".{audio_format}", delete=False) as tmp:
+            tmp.write(audio_bytes)
+            paths.append(tmp.name)
+        transcribe_path = tmp.name
+        if audio_format != "wav":
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as out_wav:
+                paths.append(out_wav.name)
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                     "-i", tmp.name, "-ar", "16000", "-ac", "1", "-f", "wav", out_wav.name],
+                    check=True,
+                    timeout=30,
+                )
+                transcribe_path = out_wav.name
+            except Exception as conv_err:
+                _log_event(
+                    logging.WARNING,
+                    "audio_transcoding_failed",
+                    error_type=type(conv_err).__name__,
+                    audio_format=audio_format,
+                )
+        with open(transcribe_path, "rb") as f:
+            kwargs: Dict[str, Any] = {
+                "model": _TRANSCRIPTION_MODEL,
+                "file": f,
+                "language": "it",
+            }
+            if _TRANSCRIPTION_MODEL not in _DIARIZATION_MODELS:
+                kwargs["prompt"] = _TRANSCRIPTION_PROMPT
+            result = client.audio.transcriptions.create(**kwargs)
+        return (result.text or "").strip()
+    finally:
+        for p in paths:
+            try:
+                os.unlink(p)
+            except OSError as ce:
+                _log_event(
+                    logging.WARNING,
+                    "temporary_audio_cleanup_failed",
+                    error_type=type(ce).__name__,
+                )
+
+
+# Backup recordings are split into parts that stay under OpenAI's 25 MB upload
+# limit (10 min of 16 kHz mono WAV is ~19 MB) and transcribed in parallel.
+_RECORDING_SEGMENT_SECONDS = 600
+_RECORDING_PARALLEL_SEGMENTS = 4
+
+
+def _transcribe_segment(client: OpenAI, path: str) -> str:
+    with open(path, "rb") as f:
+        kwargs: Dict[str, Any] = {
+            "model": _TRANSCRIPTION_MODEL,
+            "file": f,
+            "language": "it",
+        }
+        if _TRANSCRIPTION_MODEL not in _DIARIZATION_MODELS:
+            kwargs["prompt"] = _TRANSCRIPTION_PROMPT
+        text = (client.audio.transcriptions.create(**kwargs).text or "").strip()
+    return "" if text in WHISPER_HALLUCINATIONS else text
+
+
+def _transcribe_recording(client: OpenAI, audio_bytes: bytes, audio_format: str) -> str:
+    """Transcribe a whole recording of any length. Blocking."""
+    import glob
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    with tempfile.TemporaryDirectory() as tmp:
+        source = os.path.join(tmp, f"recording.{audio_format}")
+        with open(source, "wb") as f:
+            f.write(audio_bytes)
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", source,
+             "-ar", "16000", "-ac", "1", "-f", "segment",
+             "-segment_time", str(_RECORDING_SEGMENT_SECONDS),
+             os.path.join(tmp, "part%03d.wav")],
+            check=True,
+            timeout=300,
+        )
+        parts = sorted(glob.glob(os.path.join(tmp, "part*.wav")))
+        with ThreadPoolExecutor(max_workers=_RECORDING_PARALLEL_SEGMENTS) as pool:
+            texts = list(pool.map(lambda p: _transcribe_segment(client, p), parts))
+    return " ".join(t for t in texts if t)
+
+
+@app.post("/audio/transcribe-recording")
+@app.post("/api/audio/transcribe-recording")
+async def transcribe_recording(
+    response: Response, file: UploadFile = File(...)
+) -> Dict[str, Any]:
+    """Transcribe the browser's backup of a whole visit, used when the live
+    transcription lost pieces."""
+    client = _transcription_client()
+    if not client:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"error": "Trascrizione non disponibile."}
+    audio_bytes = await file.read()
+    audio_format = _audio_format_from_mime(file.content_type)
+    start = time.time()
+    _log_event(
+        logging.INFO,
+        "recording_transcription_started",
+        input_bytes=len(audio_bytes),
+        audio_format=audio_format,
+    )
+    try:
+        text = await asyncio.to_thread(
+            _transcribe_recording, client, audio_bytes, audio_format
+        )
+    except Exception as e:
+        _log_exception("recording_transcription_failed", e, model=_TRANSCRIPTION_MODEL)
+        response.status_code = status.HTTP_502_BAD_GATEWAY
+        return {"error": "Trascrizione della registrazione non riuscita."}
+    _log_event(
+        logging.INFO,
+        "recording_transcription_completed",
+        model=_TRANSCRIPTION_MODEL,
+        duration_ms=int((time.time() - start) * 1000),
+        output_chars=len(text),
+    )
+    return {"text": text}
 
 # WebSocket endpoint for streaming transcription
 @app.websocket("/transcribe")
@@ -888,155 +1045,78 @@ async def websocket_transcribe(websocket: WebSocket):
                 audio_data = data.get("audio")
                 if audio_data:
                     try:
-                        # Note: For real streaming, you'd need to implement
-                        # audio buffering and streaming transcription
-                        # This is a simplified version that processes chunks
-
-                        # Create temporary file for the chunk
-                        import tempfile
                         import base64
 
                         audio_bytes = base64.b64decode(audio_data)
-
-                        # Determine file extension from MIME (if provided by client)
-                        mime = str(data.get("mime") or "").lower()
-                        ext = ".wav"
-                        if "webm" in mime:
-                            ext = ".webm"
-                        elif "m4a" in mime:
-                            ext = ".m4a"
-                        elif "mp3" in mime or "mpeg" in mime or "mpga" in mime:
-                            ext = ".mp3"
-                        audio_format = ext.removeprefix(".")
+                        audio_format = _audio_format_from_mime(data.get("mime"))
                         _log_event(
                             logging.INFO,
                             "transcription_chunk_received",
                             input_bytes=len(audio_bytes),
                             audio_format=audio_format,
                         )
+                        if len(audio_bytes) < _MIN_AUDIO_CHUNK_BYTES:
+                            # A near-empty chunk (e.g. stop right after a restart)
+                            # has no speech and OpenAI rejects it with a 400.
+                            _log_event(
+                                logging.INFO,
+                                "transcription_chunk_filtered",
+                                reason="too_small",
+                            )
+                            continue
 
-                        with tempfile.NamedTemporaryFile(
-                            suffix=ext, delete=False
-                        ) as tmp_file:
-                            tmp_file.write(audio_bytes)
-                            tmp_file.flush()
-                            input_path = tmp_file.name
-
-                        # If not WAV, transcode to 16kHz mono WAV for maximum compatibility
-                        to_cleanup_paths = [input_path]
-                        transcribe_path = input_path
-                        if not input_path.lower().endswith(".wav"):
-                            try:
-                                with tempfile.NamedTemporaryFile(
-                                    suffix=".wav", delete=False
-                                ) as out_wav:
-                                    out_path = out_wav.name
-                                cmd = [
-                                    "ffmpeg",
-                                    "-hide_banner",
-                                    "-loglevel",
-                                    "error",
-                                    "-y",
-                                    "-i",
-                                    input_path,
-                                    "-ar",
-                                    "16000",
-                                    "-ac",
-                                    "1",
-                                    "-f",
-                                    "wav",
-                                    out_path,
-                                ]
-                                subprocess.run(cmd, check=True)
-                                transcribe_path = out_path
-                                to_cleanup_paths.append(out_path)
-                            except Exception as conv_err:
-                                _log_event(
-                                    logging.WARNING,
-                                    "audio_transcoding_failed",
-                                    error_type=type(conv_err).__name__,
-                                    audio_format=audio_format,
-                                )
-                                transcribe_path = input_path
-
-                        # Transcribe the chunk
+                        # The OpenAI SDK and ffmpeg are blocking: run them in a
+                        # thread so one visit does not stall every other request.
                         chunk_start_time = time.time()
-                        with open(transcribe_path, "rb") as f:
-                            transcription_kwargs = {
-                                "model": _TRANSCRIPTION_MODEL,
-                                "file": f,
-                                "language": "it",
-                            }
-                            if _TRANSCRIPTION_MODEL not in _DIARIZATION_MODELS:
-                                transcription_kwargs[
-                                    "prompt"
-                                ] = "Questa è una conversazione medica in italiano. Trascrivi accuratamente tutti i termini medici e clinici."
+                        chunk_text = await asyncio.to_thread(
+                            _transcribe_audio_chunk, client, audio_bytes, audio_format
+                        )
+                        processing_time = time.time() - chunk_start_time
 
-                            result = client.audio.transcriptions.create(
-                                **transcription_kwargs
+                        # Stima durata audio: ~5 secondi per chunk standard
+                        estimated_audio_duration = 5.0
+                        chunk_cost = _calculate_transcription_cost(
+                            _TRANSCRIPTION_MODEL, estimated_audio_duration
+                        )
+                        total_session_cost += chunk_cost
+                        _log_operation_cost(
+                            "Streaming Transcription Chunk",
+                            _TRANSCRIPTION_MODEL,
+                            chunk_cost,
+                            {
+                                "Audio bytes": len(audio_bytes),
+                                "Tempo elaborazione": f"{processing_time:.2f} secondi",
+                                "Costo sessione totale": f"${total_session_cost:.6f}",
+                            },
+                        )
+
+                        if chunk_text and chunk_text not in WHISPER_HALLUCINATIONS:
+                            accumulated_text += (
+                                " " if accumulated_text else ""
+                            ) + chunk_text
+                            _log_event(
+                                logging.INFO,
+                                "transcription_chunk_completed",
+                                model=_TRANSCRIPTION_MODEL,
+                                duration_ms=int(processing_time * 1000),
+                                output_chars=len(chunk_text),
+                                accumulated_chars=len(accumulated_text),
                             )
-
-                            # Calcola durata elaborazione e logga costo (approssimazione con durata dei chunk)
-                            processing_time = time.time() - chunk_start_time
-
-                            # Stima durata audio dal numero di byte (approssimazione: ~4 secondi per chunk standard)
-                            estimated_audio_duration = 4.0  # secondi stimati per chunk
-                            chunk_cost = _calculate_transcription_cost(
-                                _TRANSCRIPTION_MODEL, estimated_audio_duration
-                            )
-
-                            total_session_cost += chunk_cost
-                            _log_operation_cost(
-                                "Streaming Transcription Chunk",
-                                _TRANSCRIPTION_MODEL,
-                                chunk_cost,
-                                {
-                                    "Audio bytes": len(audio_bytes),
-                                    "Durata stimata": f"{estimated_audio_duration:.1f} secondi",
-                                    "Tempo elaborazione": f"{processing_time:.2f} secondi",
-                                    "Costo sessione totale": f"${total_session_cost:.6f}",
-                                },
-                            )
-
-                            # Clean up temp files
-                            for p in to_cleanup_paths:
-                                try:
-                                    os.unlink(p)
-                                except Exception as ce:
-                                    _log_event(
-                                        logging.WARNING,
-                                        "temporary_audio_cleanup_failed",
-                                        error_type=type(ce).__name__,
-                                    )
-
-                            chunk_text = (result.text or "").strip()
-
-                            if chunk_text and chunk_text not in WHISPER_HALLUCINATIONS:
-                                accumulated_text += (
-                                    " " if accumulated_text else ""
-                                ) + chunk_text
-
-                                # Send transcription update to client
-                                response = {
-                                    "type": "transcription_chunk",
-                                    "text": chunk_text,
-                                    "accumulated": accumulated_text,
-                                }
-                                _log_event(
-                                    logging.INFO,
-                                    "transcription_chunk_completed",
-                                    model=_TRANSCRIPTION_MODEL,
-                                    duration_ms=int(processing_time * 1000),
-                                    output_chars=len(chunk_text),
-                                    accumulated_chars=len(accumulated_text),
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": "transcription_chunk",
+                                        "text": chunk_text,
+                                        "accumulated": accumulated_text,
+                                    }
                                 )
-                                await websocket.send_text(json.dumps(response))
-                            else:
-                                _log_event(
-                                    logging.INFO,
-                                    "transcription_chunk_filtered",
-                                    reason="empty_or_hallucination",
-                                )
+                            )
+                        else:
+                            _log_event(
+                                logging.INFO,
+                                "transcription_chunk_filtered",
+                                reason="empty_or_hallucination",
+                            )
 
                     except Exception as e:
                         _log_exception(
@@ -1052,7 +1132,6 @@ async def websocket_transcribe(websocket: WebSocket):
                                 }
                             )
                         )
-
             elif data.get("type") == "stop":
                 # Send final accumulated transcription
                 # Log del costo totale della sessione
@@ -1231,52 +1310,44 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
         section_count=len(req.customTemplate),
     )
 
-    # --- Medical relevance check (lightweight, fast model) ---
-    relevance_check = _responses_text(
-        client,
-        "gpt-4.1-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "Sei un classificatore. Determina se il seguente testo è una trascrizione "
-                    "di una conversazione medico-paziente o comunque riguarda temi medici/clinici.\n"
-                    "Rispondi SOLO con 'SI' se il testo contiene contenuto medico/clinico rilevante, "
-                    "oppure 'NO' se il testo NON riguarda temi medici.\n"
-                    "Esempi di contenuto NON medico: conversazioni casuali, musica, rumori di fondo, "
-                    "discorsi su sport, politica, cucina, ecc.\n"
-                    "Esempi di contenuto medico: sintomi, diagnosi, terapie, esami, farmaci, "
-                    "anamnesi, dolore, visite specialistiche, ecc."
+    visit_check = None
+    if not req.confirmed:
+        visit_check = visit_guard.check_visit(
+            client, _VISIT_CHECK_MODEL, req.transcriptionText
+        )
+        if visit_check.usage:
+            _log_operation_cost(
+                "Check Rilevanza Medica",
+                _VISIT_CHECK_MODEL,
+                _calculate_text_cost(
+                    _VISIT_CHECK_MODEL,
+                    visit_check.usage.prompt_tokens,
+                    visit_check.usage.completion_tokens,
                 ),
-            },
-            {
-                "role": "user",
-                "content": f"Testo da classificare:\n{req.transcriptionText[:2000]}",
-            },
-        ],
-        max_output_tokens=5,
-        operation_name="Check Rilevanza Medica",
-    )
-
-    if relevance_check.strip().upper().startswith("NO"):
+                {"Input tokens": visit_check.usage.prompt_tokens},
+            )
         _log_event(
             logging.INFO,
-            "report_generation_completed",
-            model=_REPORT_MODEL,
-            status="not_medical",
-            duration_ms=int((time.monotonic() - started_at) * 1000),
-            section_count=0,
+            "visit_check_completed",
+            status=visit_check.verdict,
+            error_type=visit_check.error,
         )
-        return {
-            "is_medical": False,
-            "message": (
-                "La trascrizione non sembra contenere una conversazione medico-paziente. "
-                "Il referto non verrà generato."
-            ),
-            "report": "",
-            "sections": [],
-        }
-    # --- End medical relevance check ---
+        if visit_check.verdict in (
+            visit_guard.NOT_VISIT,
+            visit_guard.UNCERTAIN,
+            visit_guard.CHECK_FAILED,
+        ):
+            blocked = {
+                "report": "",
+                "sections": [],
+                "visit_check": visit_check.to_dict(),
+                "message": visit_check.reason,
+            }
+            if visit_check.verdict == visit_guard.NOT_VISIT:
+                # Kept for clients that only know the original yes/no check.
+                blocked["is_medical"] = False
+            return blocked
+
 
     template_sections = req.customTemplate
 
@@ -1304,27 +1375,42 @@ DESCRIPTION END:
 """
 
     system_prompt = f"""
-Sei un assistente medico specializzato nella redazione di referti clinici a partire da trascrizioni di conversazioni medico-paziente.
-Il tuo compito è analizzare una trascrizione medica e creare un referto strutturato, estraendo le informazioni rilevanti per ogni sezione.
+Sei un assistente che scrive, per conto del medico, le sezioni di un referto clinico a partire dalla trascrizione automatica di una visita medico-paziente.
+Il risultato è il testo delle sezioni del referto, che il medico firmerà come proprio documento: non è un resoconto o un riassunto della conversazione.
+Ogni informazione deve essere stata detta durante la visita o scritta nelle note del medico.
+Un'informazione mancante è accettabile; un'informazione inventata o dedotta è un errore grave.
 
 ### Struttura del referto
-Il referto è composto dalle seguenti sezioni. Popola ciascuna in base alla trascrizione fornita:
+Il referto è composto dalle seguenti sezioni:
 {section_descriptions}
-### Stile e formato
-- Scrivi in terza persona con stile refertistico professionale (es: "Il paziente riferisce cefalea da tre giorni", "Si rileva ipertensione arteriosa in trattamento").
-- Per ogni sezione, scrivi in modo sintetico ma completo: 3-8 righe per sezione, di più solo se ci sono molte informazioni rilevanti.
-- Riporta fedelmente valori numerici, dosaggi, date e misurazioni così come menzionati nella conversazione.
+Le descrizioni indicano COSA PUÒ andare in ciascuna sezione, non una lista da completare:
+includi solo le voci di cui si è effettivamente parlato e ometti tutte le altre, senza scrivere che mancano.
 
-### Gestione della trascrizione
-- Il testo proviene da trascrizione automatica di audio: può contenere errori fonetici, parole troncate o frasi incomplete. Correggi errori di trascrizione evidenti (es: "para se da molo" → "paracetamolo", "emme erre i" → "MRI") e interpreta il contenuto nel contesto clinico.
-- La trascrizione non distingue esplicitamente medico e paziente. Deduci i ruoli solo quando è chiaramente evidente dal contenuto, senza inventare.
-- Ignora porzioni incomprensibili o chiaramente non cliniche (rumori di fondo, saluti, convenevoli).
+### Regole di fedeltà
+- Riporta solo fatti detti esplicitamente. Non aggiungere diagnosi, ipotesi, raccomandazioni, segni d'allarme, controlli o indicazioni di monitoraggio che non sono stati dati.
+- Non scrivere l'effetto di una terapia (beneficio, miglioramento, risposta, "non specificato") se nessuno ne ha parlato: riporta solo che il farmaco è stato assunto.
+- Non scrivere assenze ("nessun altro sintomo", "nega allergie", "parametri nella norma") se non sono state dette esplicitamente nella visita.
+- Non rendere più specifico ciò che è vago: se il paziente dice "problemi di cuore" o "una pastiglia per la pressione", riportalo così, senza trasformarlo in una diagnosi o in un nome di farmaco.
+- Se il paziente è incerto (es. "la simvastatina o la rosuvastatina, non ricordo"), riporta l'incertezza.
+- Farmaci, dosaggi, numeri, date e misurazioni: riportali esattamente come detti. Non aggiungere un dosaggio o una posologia non pronunciati.
+- Diagnosi, ipotesi e valutazioni vanno incluse solo se espresse durante la visita, mantenendo il grado di certezza detto (es. "probabile", "sembra", "da confermare").
 
-### Regole fondamentali
-- Compila ogni sezione SOLO con informazioni presenti nella trascrizione o nelle note del medico.
-- Se una sezione non ha informazioni rilevanti, scrivi "Non riferita" nel campo content.
-- NON aggiungere interpretazioni, diagnosi, ipotesi o informazioni non esplicitamente menzionate.
-- L'output deve includere tutte le sezioni, ciascuna compilata o con "Non riferita".
+### Errori di trascrizione
+- Il testo viene da una trascrizione automatica: può contenere parole spezzate o storpiate.
+- Ricomponi una parola solo se la ricostruzione è certa (es. "paracetam... molo" → "paracetamolo").
+- Se una parola importante (farmaco, dose, numero, diagnosi) è incomprensibile o ambigua, non indovinarla: riportala come trascritta seguita da "[?]".
+- La trascrizione non distingue medico e paziente: attribuisci i ruoli solo quando è evidente.
+- Ignora saluti, convenevoli e parti non cliniche.
+
+### Voce del referto
+- Il referto è scritto dal medico: non nominare mai "il medico" e non raccontare la visita (niente "il medico riferisce", "secondo il medico", "durante la visita è stato detto", "diagnosi formulata dal medico").
+- Ciò che dice il paziente: "Il paziente riferisce…", "Il paziente nega…".
+- Ciò che dice o rileva il medico diventa testo refertistico impersonale: rilievi ("Si rileva…", "Gola arrossata, senza placche"), valutazioni ("Quadro compatibile con lombalgia muscolare", "Al momento non si rilevano elementi di gravità"), indicazioni ("Si consiglia…", "Si prescrive…", "Controllo tra una settimana").
+
+### Stile
+- Stile refertistico professionale e sintetico, in terza persona per il paziente.
+- La lunghezza segue il contenuto: una riga se è stato detto poco.
+- Se per una sezione non è stato detto nulla di pertinente, lascia il campo content vuoto.
 """.strip()
 
     user_content = f"""
@@ -1435,7 +1521,10 @@ TRASCRIZIONE DELLA VISITA:
         section_count=len(final_sections),
     )
 
-    return {"report": report_content, "sections": final_sections}
+    result = {"report": report_content, "sections": final_sections}
+    if visit_check is not None:
+        result["visit_check"] = visit_check.to_dict()
+    return result
 
 
 @app.post("/text/summarize")

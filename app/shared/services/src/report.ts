@@ -70,10 +70,12 @@ export class ReportService implements IReportService {
     visitId,
     recordingUrl,
     transcription,
+    confirmed,
   }: {
     visitId: string;
     recordingUrl: string | null;
     transcription: string;
+    confirmed?: boolean;
   }) {
     if (!transcription.trim()) {
       throw new Error("Transcription cannot be empty");
@@ -99,11 +101,13 @@ export class ReportService implements IReportService {
     }
 
     // Generate structured report if not provided
-    const { content, sections } = await this.provider.generateReport({
-      transcription,
-      doctorNotes,
-      templateSections,
-    });
+    const { content, sections, visitCheck } =
+      await this.provider.generateReport({
+        transcription,
+        doctorNotes,
+        templateSections,
+        confirmed,
+      });
 
     // create the report
     const createdReport = await this.repository.create({
@@ -118,7 +122,7 @@ export class ReportService implements IReportService {
 
     // update patient summary
     await this.updatePatientSummaryAfterVisit(visitId);
-    return createdReport;
+    return { ...createdReport, visitCheck };
   }
 
   private async updatePatientSummaryAfterVisit(visitId: string) {
