@@ -11,6 +11,7 @@ if __package__:
     from .api_doctor import router as doctor_router
     from .api_patients import router as patients_router
     from .api_templates import router as templates_router
+    from .api_visits import router as visits_router
     from .api_session import require_current_identity
     from .identity import CurrentIdentity
 else:
@@ -18,6 +19,7 @@ else:
     from api_doctor import router as doctor_router
     from api_patients import router as patients_router
     from api_templates import router as templates_router
+    from api_visits import router as visits_router
     from api_session import require_current_identity
     from identity import CurrentIdentity
 
@@ -53,3 +55,4 @@ def get_me(identity: CurrentIdentity = Depends(require_current_identity)) -> MeR
 router.include_router(doctor_router)
 router.include_router(templates_router)
 router.include_router(patients_router)
+router.include_router(visits_router)
