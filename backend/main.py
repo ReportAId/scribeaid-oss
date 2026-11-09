@@ -510,6 +510,9 @@ def _structured_completion(
             text_format=response_model,
             reasoning={"effort": _REASONING_EFFORT},
             max_output_tokens=max_output_tokens,
+            # The Responses API keeps responses (here: patient reports) on the
+            # provider's side unless told not to.
+            store=False,
         )
 
         # Log usage for cost tracking

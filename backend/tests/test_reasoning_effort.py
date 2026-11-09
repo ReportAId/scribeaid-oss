@@ -30,5 +30,9 @@ class StructuredCompletionReasoningTest(unittest.TestCase):
         self.assertEqual(self._call()["reasoning"], {"effort": "low"})
 
 
+    def test_asks_the_provider_not_to_store_the_report(self) -> None:
+        self.assertIs(self._call()["store"], False)
+
+
 if __name__ == "__main__":
     unittest.main()
