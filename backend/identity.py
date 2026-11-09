@@ -132,6 +132,13 @@ def get_current_identity(request: Request) -> Optional[CurrentIdentity]:
     display_name = (
         display_name.strip() if display_name and display_name.strip() else None
     )
+    # Some proxy setups put the provider's opaque user id in these headers
+    # (e.g. oauth2-proxy with --oidc-email-claim=sub): never store it as an
+    # email or show it as a name.
+    if email and "@" not in email:
+        email = None
+    if display_name == subject:
+        display_name = None
 
     persistence = request.app.state.persistence
     database: Optional[Database] = persistence.database
