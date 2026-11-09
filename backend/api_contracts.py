@@ -34,6 +34,16 @@ ERROR_CODES = {
 }
 
 
+class APIException(Exception):
+    """An ``/api/v1`` error with a specific code, e.g. ``idempotency_key_reused``."""
+
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
 class ValidationIssue(BaseModel):
     field: str
     message: str
@@ -60,10 +70,11 @@ def _error_response(
     message: str,
     details: Optional[list[ValidationIssue]] = None,
     headers: Optional[Mapping[str, str]] = None,
+    code: Optional[str] = None,
 ) -> JSONResponse:
     body = APIErrorResponse(
         error=APIError(
-            code=ERROR_CODES.get(status_code, "error"),
+            code=code or ERROR_CODES.get(status_code, "error"),
             message=message,
             details=details,
         )
@@ -99,6 +110,12 @@ async def _handle_validation_error(request: Request, exc: Exception) -> Any:
     return _error_response(422, "Request validation failed", details)
 
 
+async def _handle_api_exception(request: Request, exc: Exception) -> Any:
+    assert isinstance(exc, APIException)
+    return _error_response(exc.status_code, exc.message, code=exc.code)
+
+
 def install_api_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(APIException, _handle_api_exception)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
