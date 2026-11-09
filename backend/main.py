@@ -923,6 +923,86 @@ def _transcribe_audio_chunk(client: OpenAI, audio_bytes: bytes, audio_format: st
                 )
 
 
+# Backup recordings are split into parts that stay under OpenAI's 25 MB upload
+# limit (10 min of 16 kHz mono WAV is ~19 MB) and transcribed in parallel.
+_RECORDING_SEGMENT_SECONDS = 600
+_RECORDING_PARALLEL_SEGMENTS = 4
+
+
+def _transcribe_segment(client: OpenAI, path: str) -> str:
+    with open(path, "rb") as f:
+        kwargs: Dict[str, Any] = {
+            "model": _TRANSCRIPTION_MODEL,
+            "file": f,
+            "language": "it",
+        }
+        if _TRANSCRIPTION_MODEL not in _DIARIZATION_MODELS:
+            kwargs["prompt"] = _TRANSCRIPTION_PROMPT
+        text = (client.audio.transcriptions.create(**kwargs).text or "").strip()
+    return "" if text in WHISPER_HALLUCINATIONS else text
+
+
+def _transcribe_recording(client: OpenAI, audio_bytes: bytes, audio_format: str) -> str:
+    """Transcribe a whole recording of any length. Blocking."""
+    import glob
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    with tempfile.TemporaryDirectory() as tmp:
+        source = os.path.join(tmp, f"recording.{audio_format}")
+        with open(source, "wb") as f:
+            f.write(audio_bytes)
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", source,
+             "-ar", "16000", "-ac", "1", "-f", "segment",
+             "-segment_time", str(_RECORDING_SEGMENT_SECONDS),
+             os.path.join(tmp, "part%03d.wav")],
+            check=True,
+            timeout=300,
+        )
+        parts = sorted(glob.glob(os.path.join(tmp, "part*.wav")))
+        with ThreadPoolExecutor(max_workers=_RECORDING_PARALLEL_SEGMENTS) as pool:
+            texts = list(pool.map(lambda p: _transcribe_segment(client, p), parts))
+    return " ".join(t for t in texts if t)
+
+
+@app.post("/audio/transcribe-recording")
+@app.post("/api/audio/transcribe-recording")
+async def transcribe_recording(
+    response: Response, file: UploadFile = File(...)
+) -> Dict[str, Any]:
+    """Transcribe the browser's backup of a whole visit, used when the live
+    transcription lost pieces."""
+    client = _transcription_client()
+    if not client:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"error": "Trascrizione non disponibile."}
+    audio_bytes = await file.read()
+    audio_format = _audio_format_from_mime(file.content_type)
+    start = time.time()
+    _log_event(
+        logging.INFO,
+        "recording_transcription_started",
+        input_bytes=len(audio_bytes),
+        audio_format=audio_format,
+    )
+    try:
+        text = await asyncio.to_thread(
+            _transcribe_recording, client, audio_bytes, audio_format
+        )
+    except Exception as e:
+        _log_exception("recording_transcription_failed", e, model=_TRANSCRIPTION_MODEL)
+        response.status_code = status.HTTP_502_BAD_GATEWAY
+        return {"error": "Trascrizione della registrazione non riuscita."}
+    _log_event(
+        logging.INFO,
+        "recording_transcription_completed",
+        model=_TRANSCRIPTION_MODEL,
+        duration_ms=int((time.time() - start) * 1000),
+        output_chars=len(text),
+    )
+    return {"text": text}
+
 # WebSocket endpoint for streaming transcription
 @app.websocket("/transcribe")
 @app.websocket("/ws/transcribe")
