@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 if __package__:
     from .api_contracts import API_V1_PREFIX, APIErrorResponse
+    from .api_account import router as account_router
     from .api_doctor import router as doctor_router
     from .api_patients import router as patients_router
     from .api_reports import router as reports_router
@@ -17,6 +18,7 @@ if __package__:
     from .identity import CurrentIdentity
 else:
     from api_contracts import API_V1_PREFIX, APIErrorResponse
+    from api_account import router as account_router
     from api_doctor import router as doctor_router
     from api_patients import router as patients_router
     from api_reports import router as reports_router
@@ -59,3 +61,4 @@ router.include_router(templates_router)
 router.include_router(patients_router)
 router.include_router(visits_router)
 router.include_router(reports_router)
+router.include_router(account_router)
