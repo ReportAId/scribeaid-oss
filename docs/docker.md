@@ -37,8 +37,9 @@ Set `SMOKE_KEEP_STACK=1` to leave the containers running after the check.
 ## Local transcription
 
 ```bash
+make build-asr   # the ASR image is not published
 TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 \
-  docker compose --profile local-asr up --build -d
+  docker compose --profile local-asr up -d
 ```
 
 The ASR profile is intentionally disabled by default because it downloads a large model and needs
@@ -46,11 +47,17 @@ substantially more memory than the web and backend services.
 
 ## Published images
 
-The repository publishes these application images from `main`:
+The repository publishes these application images from `main`, tagged `sha-<short commit>` and
+`latest`:
 
 - `ghcr.io/reportaid/scribeaid-web`
 - `ghcr.io/reportaid/scribeaid-backend`
-- `ghcr.io/reportaid/scribeaid-asr`
+
+The ASR image is not published; build it with `make build-asr`.
+
+This local stack builds the web image with `DATA_STORAGE=local` and runs the backend without a
+database or login, so data stays in each browser. For a real deployment with PostgreSQL and a
+login proxy see [deployment.md](deployment.md).
 
 Routing remains an environment concern: use the Compose gateway locally and the deployment's
 ingress or reverse proxy elsewhere.

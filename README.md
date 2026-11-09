@@ -1,10 +1,17 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scribeaid-logo-dark.png">
+    <img alt="ScribeAId" src="docs/assets/scribeaid-logo.png" width="360">
+  </picture>
+</p>
+
 # ScribeAId
 
 An open-source clinical scribe. ScribeAId records a doctor–patient visit, transcribes it, and
 generates a structured medical report that the clinician reviews and edits before signing.
 
-It runs as a web application or as a desktop app, backed by a Python transcription and
-report-generation service.
+It adapts to how you want to run it: install it on your own infrastructure, and connect it to the
+speech-to-text and language models you choose — in the cloud or on your own hardware.
 
 ## Why ScribeAId
 
@@ -14,10 +21,15 @@ use the backend on its own as a report-generation API, or run [`asr/`](asr/) by 
 drop-in OpenAI-compatible transcription endpoint for a product that has nothing to do with this
 one.
 
-**Installable on-premise.** The clients, the backend and speech-to-text all run on your own
-hardware, and with self-hosted transcription the consultation audio never leaves your
-infrastructure. Report generation is the one component you point somewhere else, and you choose
-where — see [Data sovereignty](#data-sovereignty).
+**Runs where you want, with the models you want.** The app, the backend and the database install
+on your premises or in your own cloud. Each AI step is a setting, not a dependency:
+
+| Step              | Designed for             | Your options                                                                                                                                            |
+| ----------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speech-to-text    | Cloud or on-premise      | Any OpenAI-compatible API, or [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) on your hardware, so audio never leaves your network |
+| Report generation | Cloud, with large models | Any OpenAI-compatible provider, including EU-resident ones; on-premise models after an evaluation                                                       |
+
+See [Data sovereignty](#data-sovereignty).
 
 **Near real-time.** Audio streams to the backend in chunks over a websocket and comes back as text
 while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
@@ -34,15 +46,19 @@ single dependency you supply yourself is the LLM used for report generation.
 graph LR
   subgraph Client
     Web[Web app]
-    Desktop[Desktop app<br/>Electron]
+    Desktop[Desktop shell<br/>Electron, experimental]
   end
 
+  Proxy[Login proxy]
   Backend[Backend<br/>FastAPI]
+  DB[(PostgreSQL)]
   LLM[LLM provider]
   ASR[asr/<br/>MedWhisper<br/>self-hosted]
 
-  Web -->|audio stream| Backend
-  Desktop -->|audio stream| Backend
+  Web -->|audio stream, data API| Proxy
+  Desktop -.->|loads the web app| Proxy
+  Proxy -->|identity headers| Backend
+  Backend -->|patients, visits, reports| DB
   Backend -->|transcription| LLM
   Backend -.->|transcription, self-hosted| ASR
   Backend -->|report generation| LLM
@@ -52,9 +68,18 @@ Transcription goes to the LLM provider by default, or to a self-hosted
 [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) instance when
 `TRANSCRIPTION_BASE_URL` is set — in which case the audio never leaves your infrastructure.
 
-The frontend is shared between the web and desktop builds. Platform-specific behaviour (audio
-capture, storage) is routed through service classes so the browser can use `MediaRecorder` and
-`localStorage` while the desktop build can override them with Node APIs.
+Clinical data (doctors' settings, templates, patients, visits and reports) is stored in
+PostgreSQL through the backend's `/api/v1` data API. Each signed-in user, identified by a login
+proxy in front of the backend, only ever sees their own data. For demos and local development the
+web app can instead be built to keep everything in the browser's `localStorage`
+(`DATA_STORAGE=local`).
+
+The frontend is shared between the web and desktop builds. Storage, audio capture and the backend
+calls sit behind interfaces, so each platform and each storage mode plugs in its own
+implementation without touching the pages.
+
+How a visit flows through the system, the data model, identity and data isolation, and the report
+quality checks are described in **[docs/architecture.md](docs/architecture.md)**.
 
 ## MedWhisper: our open-source Italian clinical ASR model
 
@@ -75,14 +100,14 @@ your own infrastructure. See [Running transcription locally](#running-transcript
 
 ## Repository layout
 
-| Path           | What it is                                                |
-| -------------- | --------------------------------------------------------- |
-| `app/web`      | The frontend — runs in a browser or inside Electron       |
-| `app/desktop`  | Electron shell hosting the web app with Node API access   |
-| `app/shared/*` | Types and service classes shared across platforms         |
-| `backend`      | FastAPI service: transcription and report generation      |
-| `asr`          | Optional self-hosted speech-to-text server for MedWhisper |
-| `docs`         | Deployment, Docker, and privacy documentation             |
+| Path           | What it is                                                 |
+| -------------- | ---------------------------------------------------------- |
+| `app/web`      | The frontend — runs in a browser or inside Electron        |
+| `app/desktop`  | Electron shell hosting the web app with Node API access    |
+| `app/shared/*` | Types and service classes shared across platforms          |
+| `backend`      | FastAPI service: transcription and report generation       |
+| `asr`          | Optional self-hosted speech-to-text server for MedWhisper  |
+| `docs`         | Architecture, deployment, Docker and privacy documentation |
 
 ## Requirements
 
@@ -128,52 +153,56 @@ recordings, reports, or patient databases** — see [CONTRIBUTING.md](CONTRIBUTI
 
 All settings are environment variables; see [.env.example](.env.example) for the full list.
 
-| Variable                     | Default                 | Purpose                                                                            |
-| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`             | unset                   | Required by text-generation endpoints; not required to start the service or probes |
-| `OPENAI_MODEL`               | `gpt-4.1`               | General-purpose model                                                              |
-| `OPENAI_REPORT_MODEL`        | `gpt-5`                 | Report generation                                                                  |
-| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe`     | Speech-to-text                                                                     |
-| `OPENAI_BASE_URL`            | unset                   | Send report generation to another OpenAI-compatible endpoint                       |
-| `TRANSCRIPTION_BASE_URL`     | unset                   | Send speech-to-text elsewhere — see below                                          |
-| `TRANSCRIPTION_API_KEY`      | unset                   | Credentials for that server, if it wants any                                       |
-| `API_URL`                    | same-origin `/api`      | Optional frontend build-time backend override                                      |
-| `WEBSOCKET_URL`              | same-origin `/ws`       | Optional frontend build-time WebSocket override                                    |
-| `DEV_BACKEND_URL`            | `http://localhost:8099` | Backend target used by the Vite development proxy                                  |
+| Variable                                          | Default                         | Purpose                                                                       |
+| ------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                                  | unset                           | LLM provider key (not needed to start the service)                            |
+| `OPENAI_BASE_URL`                                 | OpenAI                          | Another OpenAI-compatible endpoint, see [Data sovereignty](#data-sovereignty) |
+| `OPENAI_REPORT_MODEL`                             | `gpt-5`                         | Report generation                                                             |
+| `OPENAI_REASONING_EFFORT`                         | `low`                           | Reasoning effort for the report model                                         |
+| `OPENAI_VISIT_CHECK_MODEL`                        | `gpt-4.1-mini`                  | Checks that a recording is a visit before writing a report                    |
+| `OPENAI_MODEL`                                    | `gpt-4.1`                       | Patient summary and other helpers                                             |
+| `OPENAI_TRANSCRIPTION_MODEL`                      | `gpt-4o-transcribe`             | Speech-to-text                                                                |
+| `TRANSCRIPTION_BASE_URL`, `TRANSCRIPTION_API_KEY` | unset                           | Self-hosted speech-to-text, see below                                         |
+| `STORAGE_MODE`                                    | `local`                         | `postgres` to store clinical data in PostgreSQL                               |
+| `DATABASE_URL`                                    | unset                           | `postgresql+psycopg://…`, with `STORAGE_MODE=postgres`                        |
+| `AUTH_MODE`, `AUTH_ISSUER`, `AUTH_*_HEADER`       | `disabled`                      | Sign-in through a login proxy, see [deployment](docs/deployment.md)           |
+| `CORS_ALLOW_ORIGINS`                              | unset                           | Only for a web app served from another origin                                 |
+| `API_PREFIX`                                      | empty                           | Leave empty                                                                   |
+| `DATA_STORAGE` (web build)                        | `server` (image), `local` (dev) | Where the web app keeps data: PostgreSQL via the backend, or the browser      |
+| `API_URL`, `WEBSOCKET_URL` (web build)            | same origin                     | Only for a backend on another origin                                          |
+| `DEV_BACKEND_URL`                                 | `http://localhost:8099`         | Backend used by the Vite development proxy                                    |
 
 ### Data sovereignty
 
-Out of the box ScribeAId talks to the OpenAI API, which processes requests outside the EU. For a
-European deployment that is usually the first thing to change, since consultation audio and
-clinical narrative are health data.
+Consultation audio and clinical narrative are health data, so where each AI step runs is your
+choice. The default configuration uses the OpenAI API; every step can be pointed elsewhere without
+code changes.
 
-Two independent knobs, because the two halves have very different profiles:
+**Speech-to-text** — the audio. Run it on your own hardware with the [`asr/`](asr/) service and
+MedWhisper, so recordings never leave your infrastructure, or point `TRANSCRIPTION_BASE_URL` at
+any OpenAI-compatible endpoint, for example one in the EU.
 
-**Transcription** — the audio, and the harder problem. Either self-host it with the
-[`asr/`](asr/) service, in which case recordings never leave your infrastructure at all, or point
-`TRANSCRIPTION_BASE_URL` at an EU-resident endpoint. This works today with no code changes.
+**Report generation** — the transcript text. It is designed for large cloud models, which give the
+most faithful reports. Point `OPENAI_BASE_URL` at the provider you choose, for example:
 
-**Report generation** — the transcript text. Set `OPENAI_BASE_URL` to an EU-resident
-OpenAI-compatible endpoint. Two common routes:
+- **Azure OpenAI Service** in an EU region, through the SDK's `AzureOpenAI` client or a gateway
+  that presents an OpenAI-compatible surface;
+- **Claude on Amazon Bedrock or Google Vertex AI** in an EU region, behind a translating gateway.
 
-- **Azure OpenAI Service** serves the same OpenAI models from EU regions under Microsoft's EU
-  Data Boundary commitments. Note that its API contract differs from OpenAI's — deployment names
-  in the path, an `api-version` parameter — so it needs either the SDK's `AzureOpenAI` client or a
-  gateway that presents an OpenAI-compatible surface.
-- **Claude via Amazon Bedrock or Google Vertex AI** in an EU region. Same caveat: a different
-  SDK, so reaching it through `OPENAI_BASE_URL` means putting a translating gateway in front.
+The provider is a processor under GDPR: you need a data processing agreement, a lawful basis for any
+transfer outside the EEA, and written confirmation that your data is not used for training.
+ScribeAId asks the provider not to store generated reports.
 
-Whichever you pick, the provider is a processor under GDPR: you need a data processing agreement,
-a lawful basis for the transfer if any processing happens outside the EEA, and written
-confirmation that your data is excluded from model training. Regional hosting alone does not
-give you those.
+**Report generation on your own hardware** is possible, with two things to plan:
 
-One constraint to know before planning a fully air-gapped install: report generation uses the
-Responses API with structured outputs (`client.responses.parse`). OpenAI and Azure OpenAI
-implement it; general-purpose local servers such as vLLM, llama.cpp and Ollama currently do not,
-so pointing `OPENAI_BASE_URL` at an open-weights model on your own hardware needs a gateway that
-implements Responses, or a change to the backend to fall back to chat completions with JSON
-schema. Transcription has no such constraint and is fully self-hostable today.
+- **Evaluate the model first.** Smaller open-weights models are more likely to add things that were
+  not said. Run the faithfulness eval in [`backend/evals`](backend/evals) (see
+  [architecture](docs/architecture.md#report-quality)) against the model you want to use before
+  putting it in front of clinicians.
+- **API compatibility.** Report generation uses the Responses API with structured outputs. OpenAI
+  and Azure OpenAI implement it; vLLM, llama.cpp and Ollama currently do not, so a local model
+  needs a gateway that implements Responses, or a small backend change to use chat completions
+  with a JSON schema.
 
 ### Running transcription locally
 
@@ -198,7 +227,8 @@ OPENAI_TRANSCRIPTION_MODEL=ReportAId/medwhisper-large-v3-ita-ct2
 With Docker, the service is behind an opt-in profile so the default stack stays light:
 
 ```bash
-TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up --build -d
+make build-asr   # the ASR image is not published
+TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up -d
 ```
 
 What this does and does not change:
@@ -212,12 +242,18 @@ What this does and does not change:
   OpenAI price.
 
 Leave `TRANSCRIPTION_BASE_URL` unset and speech-to-text follows whatever `OPENAI_BASE_URL` points
-at; leave both unset and everything goes to OpenAI exactly as before.
+at; leave both unset and everything goes to OpenAI.
 
 ## Deployment
 
-The default Compose stack builds the generic web and backend images locally, then exposes them on
-one origin through a small Nginx gateway:
+**For real users** you need the two published images (`ghcr.io/reportaid/scribeaid-web` and
+`-backend`), a PostgreSQL database, a login proxy (for example oauth2-proxy) in front of the
+backend, and an LLM provider. **[docs/deployment.md](docs/deployment.md)** walks through the
+database and migrations, login and identity headers, routing, every configuration variable, the
+checks after a deploy, and rollback.
+
+**To try it locally**, the default Compose stack builds the web and backend images, keeps data in
+the browser and has no login. It exposes everything on one origin through a small Nginx gateway:
 
 ```bash
 docker compose up --build -d
@@ -229,7 +265,7 @@ all other paths to the web container. Run the repeatable smoke test with `make s
 uses isolated ports, verifies the web and health endpoint, checks the browser's WebSocket URL, and
 then removes the test stack.
 
-See [docs/deployment.md](docs/deployment.md) and [docs/docker.md](docs/docker.md).
+See [docs/docker.md](docs/docker.md) for the local stack.
 
 ## Contributing
 

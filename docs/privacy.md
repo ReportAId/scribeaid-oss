@@ -9,8 +9,8 @@ data, involve your DPO and legal counsel.
 | --- | --- |
 | Audio of the consultation | Captured in the client, streamed to the backend, forwarded to the transcription model |
 | Transcript | Produced by the provider, held by the backend, returned to the client |
-| Generated report | Produced by the provider, stored client-side |
-| Patient identifiers | Entered by the clinician, stored client-side |
+| Generated report | Produced by the provider, stored in PostgreSQL (or in the browser in demo mode) |
+| Patient identifiers | Entered by the clinician, stored in PostgreSQL (or in the browser in demo mode) |
 
 Under GDPR all of the above is health data under Article 9 — a special category requiring an
 explicit legal basis, not merely legitimate interest.
@@ -27,9 +27,11 @@ main lever if that transfer is unacceptable in your setting.
 anonymous — free-text clinical narrative is re-identifiable from dates, rare conditions, and
 care pathways. Pseudonymised records remain personal data and stay fully in scope of GDPR.
 
-**Client-side storage is real storage.** The browser build persists patients, visits, and reports
-locally, and the desktop build keeps a database on disk. Both need to be covered by your retention
-and device-encryption policies. Shared or unencrypted workstations undermine everything else.
+**Where data is stored.** In production patients, visits and reports live in PostgreSQL, which
+needs backups, encryption at rest and a retention policy. The browser keeps only caches and the
+audio backup of an unfinished visit, cleared on logout. In demo mode (`DATA_STORAGE=local`)
+everything stays in the browser: do not use it with real patients. A doctor can delete all their
+data from Impostazioni → "Elimina tutti i dati".
 
 **Recordings are the highest-risk asset.** Voice is biometric-adjacent, is hard to redact, and is
 easy to copy by accident. Decide explicitly how long you retain audio after the report is signed,
