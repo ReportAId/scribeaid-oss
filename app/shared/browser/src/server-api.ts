@@ -110,3 +110,11 @@ export async function apiList<T>(
   } while (cursor);
   return items;
 }
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Server ids are UUIDs; anything else (e.g. "default_0") is not on the server. */
+export function isServerId(id: string): boolean {
+  return UUID_PATTERN.test(id);
+}
