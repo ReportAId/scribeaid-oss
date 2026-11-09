@@ -4,5 +4,9 @@
  * switches together, so data never ends up split between the two.
  */
 export function chooseRepository<T>(local: () => T, server: () => T): T {
-  return __DATA_STORAGE__ === "server" ? server() : local();
+  return isServerStorage() ? server() : local();
+}
+
+export function isServerStorage(): boolean {
+  return __DATA_STORAGE__ === "server";
 }
