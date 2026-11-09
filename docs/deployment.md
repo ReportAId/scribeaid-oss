@@ -12,7 +12,9 @@ How to run ScribeAId for real users. For how it works inside see
 - A login proxy, e.g. [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) with your
   identity provider.
 - A reverse proxy with **HTTPS**: browsers only give microphone access to secure pages.
-- An LLM provider (OpenAI-compatible). Transcription can be self-hosted instead, see the README.
+- Your choice of AI providers: speech-to-text in the cloud or on-premise (MedWhisper), report
+  generation with a large cloud model or, after an evaluation, on-premise. See
+  [Data sovereignty](../README.md#data-sovereignty).
 
 ```mermaid
 graph LR

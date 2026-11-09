@@ -10,8 +10,8 @@
 An open-source clinical scribe. ScribeAId records a doctor–patient visit, transcribes it, and
 generates a structured medical report that the clinician reviews and edits before signing.
 
-It runs as a web application or as a desktop app, backed by a Python transcription and
-report-generation service.
+It adapts to how you want to run it: install it on your own infrastructure, and connect it to the
+speech-to-text and language models you choose — in the cloud or on your own hardware.
 
 ## Why ScribeAId
 
@@ -21,10 +21,15 @@ use the backend on its own as a report-generation API, or run [`asr/`](asr/) by 
 drop-in OpenAI-compatible transcription endpoint for a product that has nothing to do with this
 one.
 
-**Installable on-premise.** The clients, the backend and speech-to-text all run on your own
-hardware, and with self-hosted transcription the consultation audio never leaves your
-infrastructure. Report generation is the one component you point somewhere else, and you choose
-where — see [Data sovereignty](#data-sovereignty).
+**Runs where you want, with the models you want.** The app, the backend and the database install
+on your premises or in your own cloud. Each AI step is a setting, not a dependency:
+
+| Step              | Designed for             | Your options                                                                                                                                            |
+| ----------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speech-to-text    | Cloud or on-premise      | Any OpenAI-compatible API, or [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) on your hardware, so audio never leaves your network |
+| Report generation | Cloud, with large models | Any OpenAI-compatible provider, including EU-resident ones; on-premise models after an evaluation                                                       |
+
+See [Data sovereignty](#data-sovereignty).
 
 **Near real-time.** Audio streams to the backend in chunks over a websocket and comes back as text
 while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
@@ -169,37 +174,35 @@ All settings are environment variables; see [.env.example](.env.example) for the
 
 ### Data sovereignty
 
-Out of the box ScribeAId talks to the OpenAI API, which processes requests outside the EU. For a
-European deployment that is usually the first thing to change, since consultation audio and
-clinical narrative are health data.
+Consultation audio and clinical narrative are health data, so where each AI step runs is your
+choice. The default configuration uses the OpenAI API; every step can be pointed elsewhere without
+code changes.
 
-Two independent knobs, because the two halves have very different profiles:
+**Speech-to-text** — the audio. Run it on your own hardware with the [`asr/`](asr/) service and
+MedWhisper, so recordings never leave your infrastructure, or point `TRANSCRIPTION_BASE_URL` at
+any OpenAI-compatible endpoint, for example one in the EU.
 
-**Transcription** — the audio, and the harder problem. Either self-host it with the
-[`asr/`](asr/) service, in which case recordings never leave your infrastructure at all, or point
-`TRANSCRIPTION_BASE_URL` at an EU-resident endpoint. This works today with no code changes.
+**Report generation** — the transcript text. It is designed for large cloud models, which give the
+most faithful reports. Point `OPENAI_BASE_URL` at the provider you choose, for example:
 
-**Report generation** — the transcript text. Set `OPENAI_BASE_URL` to an EU-resident
-OpenAI-compatible endpoint. Two common routes:
+- **Azure OpenAI Service** in an EU region, through the SDK's `AzureOpenAI` client or a gateway
+  that presents an OpenAI-compatible surface;
+- **Claude on Amazon Bedrock or Google Vertex AI** in an EU region, behind a translating gateway.
 
-- **Azure OpenAI Service** serves the same OpenAI models from EU regions under Microsoft's EU
-  Data Boundary commitments. Note that its API contract differs from OpenAI's — deployment names
-  in the path, an `api-version` parameter — so it needs either the SDK's `AzureOpenAI` client or a
-  gateway that presents an OpenAI-compatible surface.
-- **Claude via Amazon Bedrock or Google Vertex AI** in an EU region. Same caveat: a different
-  SDK, so reaching it through `OPENAI_BASE_URL` means putting a translating gateway in front.
+The provider is a processor under GDPR: you need a data processing agreement, a lawful basis for any
+transfer outside the EEA, and written confirmation that your data is not used for training.
+ScribeAId asks the provider not to store generated reports.
 
-Whichever you pick, the provider is a processor under GDPR: you need a data processing agreement,
-a lawful basis for the transfer if any processing happens outside the EEA, and written
-confirmation that your data is excluded from model training. Regional hosting alone does not
-give you those.
+**Report generation on your own hardware** is possible, with two things to plan:
 
-One constraint to know before planning a fully air-gapped install: report generation uses the
-Responses API with structured outputs (`client.responses.parse`). OpenAI and Azure OpenAI
-implement it; general-purpose local servers such as vLLM, llama.cpp and Ollama currently do not,
-so pointing `OPENAI_BASE_URL` at an open-weights model on your own hardware needs a gateway that
-implements Responses, or a change to the backend to fall back to chat completions with JSON
-schema. Transcription has no such constraint and is fully self-hostable today.
+- **Evaluate the model first.** Smaller open-weights models are more likely to add things that were
+  not said. Run the faithfulness eval in [`backend/evals`](backend/evals) (see
+  [architecture](docs/architecture.md#report-quality)) against the model you want to use before
+  putting it in front of clinicians.
+- **API compatibility.** Report generation uses the Responses API with structured outputs. OpenAI
+  and Azure OpenAI implement it; vLLM, llama.cpp and Ollama currently do not, so a local model
+  needs a gateway that implements Responses, or a small backend change to use chat completions
+  with a JSON schema.
 
 ### Running transcription locally
 
