@@ -20,6 +20,16 @@ import type { ReportData, VisitCheck } from "shared-types";
 import { Button } from "@/components/ui/button";
 import { VisitNotes } from "./VisitRecording/VisitNotes";
 import {
+  ReportProgress,
+  type ReportProgressState,
+} from "./VisitRecording/ReportProgress";
+
+// Measured on scribe with gpt-5: ~20 s for a short visit, ~85 s for a
+// 30-minute one (28k characters of transcript).
+function estimateReportSeconds(transcription: string) {
+  return Math.round(15 + transcription.length / 400);
+}
+import {
   NotMedicalContentError,
   VisitCheckWarningError,
   clearAudioBackup,
@@ -50,9 +60,12 @@ export default function VisitRecording() {
     isPending: reportPending,
   } = useNewReport();
   const [waitModalOpen, setWaitModalOpen] = useState(false);
-  const [recovering, setRecovering] = useState(false);
+  // Steps shown between Stop and the finished report.
+  const [progress, setProgress] = useState<ReportProgressState | null>(null);
   // Set when live transcription reported a problem during this recording.
   const liveProblem = useRef(false);
+  // A transcription session is open, so Stop will lead to a report.
+  const transcribing = useRef(false);
   const [notVisitReason, setNotVisitReason] = useState<string | null>(null);
   const [warning, setWarning] = useState<{
     visitCheck: VisitCheck;
@@ -74,13 +87,21 @@ export default function VisitRecording() {
     (transcription: string, confirmed: boolean) => {
       if (!visitId) return;
       setWaitModalOpen(true);
+      setProgress((previous) => ({
+        phase: "writing",
+        recovered: previous?.recovered ?? false,
+        writingSince: Date.now(),
+        estimateSeconds: estimateReportSeconds(transcription),
+      }));
       newReport(
         { visitId, recordingUrl: null, transcription, confirmed },
         {
           onSuccess: () => {
+            setProgress(null);
             clearAudioBackup().catch(() => {});
           },
           onError: (error) => {
+            setProgress(null);
             setWaitModalOpen(false);
             if (error instanceof NotMedicalContentError) {
               setNotVisitReason(error.message);
@@ -105,17 +126,25 @@ export default function VisitRecording() {
     const unsub = [
       api.onTranscriptionStart(() => {
         liveProblem.current = false;
+        transcribing.current = true;
+      }),
+      // Show the wait dialog from the moment Stop is pressed, not only once
+      // the final transcription arrives a few seconds later.
+      api.onRecordingStop(() => {
+        if (!transcribing.current) return;
+        setProgress({ phase: "closing", recovered: false });
+        setWaitModalOpen(true);
       }),
       api.onTranscriptionError(() => {
         liveProblem.current = true;
       }),
       api.onTranscriptionComplete(async (content) => {
+        transcribing.current = false;
         let transcription = content;
         if (liveProblem.current || !content.trim()) {
-          setRecovering(true);
+          setProgress({ phase: "recovering", recovered: true });
           setWaitModalOpen(true);
           transcription = await transcriptFromBackup(content);
-          setRecovering(false);
         }
         createReport(transcription, false);
       }),
@@ -139,7 +168,7 @@ export default function VisitRecording() {
         open={waitModalOpen}
         onOpenChange={setWaitModalOpen}
         createdReport={createdReport}
-        recovering={recovering}
+        progress={progress}
       />
       <NotMedicalModal
         reason={notVisitReason}
@@ -185,24 +214,29 @@ function WaitModalOpen({
   open,
   onOpenChange,
   createdReport,
-  recovering,
+  progress,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   createdReport?: ReportData & { visitCheck?: VisitCheck };
-  recovering: boolean;
+  progress: ReportProgressState | null;
 }) {
   let content;
-  if (recovering) {
+  if (progress) {
     content = (
-      <DialogContent>
+      <DialogContent
+        // Closing it mid-way would hide the progress, not stop the work.
+        className="[&>button:last-child]:hidden"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <DialogHeader>
-          <DialogTitle>Recupero della trascrizione</DialogTitle>
-          <DialogDescription>
-            La trascrizione in tempo reale ha avuto problemi: sto trascrivendo
-            la registrazione completa. Può richiedere fino a un minuto.
+          <DialogTitle>Creazione del referto in corso</DialogTitle>
+          <DialogDescription className="sr-only">
+            Avanzamento della creazione del referto
           </DialogDescription>
         </DialogHeader>
+        <ReportProgress state={progress} />
       </DialogContent>
     );
   } else if (createdReport) {
