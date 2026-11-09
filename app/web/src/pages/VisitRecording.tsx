@@ -36,6 +36,12 @@ export default function VisitRecording() {
     visitCheck: VisitCheck;
     transcription: string;
   } | null>(null);
+  // Report generation failed for another reason (network, server, timeout).
+  const [failure, setFailure] = useState<{
+    transcription: string;
+    confirmed: boolean;
+    empty: boolean;
+  } | null>(null);
 
   // Lock edits when there is already a pending or existing report
   const locked =
@@ -55,6 +61,12 @@ export default function VisitRecording() {
               setNotVisitReason(error.message);
             } else if (error instanceof VisitCheckWarningError) {
               setWarning({ visitCheck: error.visitCheck, transcription });
+            } else {
+              setFailure({
+                transcription,
+                confirmed,
+                empty: !transcription.trim(),
+              });
             }
           },
         },
@@ -100,6 +112,16 @@ export default function VisitRecording() {
           if (!warning) return;
           setWarning(null);
           createReport(warning.transcription, true);
+        }}
+      />
+      <ReportFailedModal
+        empty={failure?.empty ?? false}
+        open={failure != null}
+        onClose={() => setFailure(null)}
+        onRetry={() => {
+          if (!failure) return;
+          setFailure(null);
+          createReport(failure.transcription, failure.confirmed);
         }}
       />
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_2fr] justify-start">
@@ -191,6 +213,43 @@ function NotMedicalModal({
           <Button variant="outline" onClick={onClose}>
             Chiudi
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReportFailedModal({
+  open,
+  empty,
+  onClose,
+  onRetry,
+}: {
+  open: boolean;
+  empty: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {empty
+              ? "Nessun testo trascritto"
+              : "Creazione del referto non riuscita"}
+          </DialogTitle>
+          <DialogDescription>
+            {empty
+              ? "La registrazione non contiene parlato riconoscibile. Controlla che il microfono funzioni e registra di nuovo."
+              : "Si è verificato un errore di connessione o del server. La trascrizione è stata conservata: puoi riprovare senza registrare di nuovo."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Chiudi
+          </Button>
+          {!empty && <Button onClick={onRetry}>Riprova</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
