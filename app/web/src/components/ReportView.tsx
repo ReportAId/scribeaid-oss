@@ -16,6 +16,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { UncertainWordsDialog } from "./UncertainWordsDialog";
+import { countUncertain } from "@/lib/uncertain";
 
 export function ReportView({
   report,
@@ -106,6 +108,14 @@ function ReportSection({
     }
   };
 
+  const [confirmCopy, setConfirmCopy] = useState(0);
+  const uncertain = countUncertain(content);
+
+  const onCopy = () => {
+    if (uncertain > 0) setConfirmCopy(uncertain);
+    else copyToClipboard();
+  };
+
   const copyToClipboard = () => {
     if (copyTimeoutRef.current) {
       clearTimeout(copyTimeoutRef.current);
@@ -165,6 +175,13 @@ function ReportSection({
                   {section.title || "Sezione"}
                 </span>
                 <span className="text-xs text-muted-foreground">{preview}</span>
+                {uncertain > 0 && (
+                  <span className="mt-1 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                    {uncertain === 1
+                      ? "1 parola da verificare [?]"
+                      : `${uncertain} parole da verificare [?]`}
+                  </span>
+                )}
               </span>
               <ChevronDown
                 className={cn(
@@ -188,13 +205,22 @@ function ReportSection({
           <Button
             variant="outline"
             size="icon"
-            onClick={copyToClipboard}
+            onClick={onCopy}
             aria-label={copied ? "Copiato" : "Copia"}
           >
             {copied ? <ClipboardCheck /> : <Clipboard />}
           </Button>
         </div>
       </div>
+      <UncertainWordsDialog
+        count={confirmCopy}
+        action="Copia"
+        onCancel={() => setConfirmCopy(0)}
+        onConfirm={() => {
+          setConfirmCopy(0);
+          copyToClipboard();
+        }}
+      />
       <CollapsibleContent className="space-y-2 pt-2">
         <div>
           <textarea
