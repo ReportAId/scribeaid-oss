@@ -239,7 +239,7 @@ What this does and does not change:
   OpenAI price.
 
 Leave `TRANSCRIPTION_BASE_URL` unset and speech-to-text follows whatever `OPENAI_BASE_URL` points
-at; leave both unset and everything goes to OpenAI exactly as before.
+at; leave both unset and everything goes to OpenAI.
 
 ## Deployment
 
