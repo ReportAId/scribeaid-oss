@@ -17,6 +17,9 @@ export class AudioProvider implements IAudioProvider {
   private isRecording = false;
   private accumulatedChunks: Blob[] = [];
   private stopTimer: NodeJS.Timeout | null = null;
+  // Resolves once the recorder stopped by stopRecording() has sent its last chunk.
+  private flushResolve: (() => void) | null = null;
+  private pendingSend: Promise<void> = Promise.resolve();
   private logger: Logger;
 
   constructor(deps: { logger?: Logger } = {}) {
@@ -116,10 +119,12 @@ export class AudioProvider implements IAudioProvider {
         const completeBlob = new Blob([...this.accumulatedChunks], {
           type: "audio/webm",
         });
-        await this.sendChunk(completeBlob);
-        // Clear accumulated chunks after sending
         this.accumulatedChunks = [];
+        this.pendingSend = this.sendChunk(completeBlob);
+        await this.pendingSend;
       }
+      this.flushResolve?.();
+      this.flushResolve = null;
 
       // Always restart for the next 5-second chunk (even when paused)
       if (this.isRecording && this.stream) {
@@ -237,12 +242,19 @@ export class AudioProvider implements IAudioProvider {
       this.stopTimer = null;
     }
 
-    if (this.recorder) {
+    // Wait for the last chunk to reach the listeners, so callers can end the
+    // transcription only after the final seconds of audio were sent.
+    if (this.recorder && this.recorder.state !== "inactive") {
       this.logger.debug("Stopping recorder");
+      const flushed = new Promise<void>((resolve) => {
+        this.flushResolve = resolve;
+      });
       this.recorder.stop();
+      await flushed;
     } else {
       this.logger.debug("No active recorder to stop");
     }
+    await this.pendingSend;
 
     if (this.stream) {
       this.logger.debug("Stopping all media tracks");
