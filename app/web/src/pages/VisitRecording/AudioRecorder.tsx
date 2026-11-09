@@ -1,8 +1,39 @@
 import { cn, getApi } from "@/lib/utils";
 import { AlertTriangle, Mic, Pause, Play, Square as Stop } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AudioInputPreview } from "./AudioInputPreview";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+
+function formatDuration(totalSeconds: number) {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  const mm = String(m).padStart(h > 0 ? 2 : 1, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** Seconds actually recorded: counts while recording, stops while paused. */
+function useRecordedSeconds(running: boolean) {
+  const [seconds, setSeconds] = useState(0);
+  const recordedMs = useRef(0);
+  useEffect(() => {
+    if (!running) return;
+    const since = Date.now();
+    const tick = () =>
+      setSeconds(Math.floor((recordedMs.current + Date.now() - since) / 1000));
+    const id = window.setInterval(tick, 500);
+    return () => {
+      window.clearInterval(id);
+      recordedMs.current += Date.now() - since;
+    };
+  }, [running]);
+  const reset = () => {
+    recordedMs.current = 0;
+    setSeconds(0);
+  };
+  return [seconds, reset] as const;
+}
 
 function microphoneErrorMessage(reason: unknown) {
   // getUserMedia rejects with a DOMException; read its name defensively.
@@ -26,6 +57,8 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
   const isRecording = recordingState === "recording";
   const isPaused = recordingState === "paused";
   const isIdle = recordingState === "idle";
+  const [recordedSeconds, resetTimer] = useRecordedSeconds(isRecording);
+  const duration = formatDuration(recordedSeconds);
   // Blocking: the recording could not start.
   const [startError, setStartError] = useState<string | null>(null);
   // Non-blocking: part of the audio may be missing from the transcript.
@@ -61,6 +94,7 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
     const api = getApi();
     setStartError(null);
     setTranscriptionWarning(false);
+    resetTimer();
     setRecordingState("recording");
 
     // Microphone first: if it is denied, no transcription session is opened.
@@ -139,10 +173,18 @@ export function AudioRecorder({ locked }: { locked?: boolean }) {
         <AudioInputPreview />
         {isIdle && <IdleState onClick={startRecording} locked={locked} />}
         {isRecording && (
-          <RecordingState onPause={pauseRecording} onStop={stopRecording} />
+          <RecordingState
+            onPause={pauseRecording}
+            onStop={stopRecording}
+            duration={duration}
+          />
         )}
         {isPaused && (
-          <PausedState onResume={resumeRecording} onStop={stopRecording} />
+          <PausedState
+            onResume={resumeRecording}
+            onStop={stopRecording}
+            duration={duration}
+          />
         )}
       </div>
       {startError && (
@@ -209,18 +251,39 @@ function IdleState({
   );
 }
 
+function Duration({ value, live }: { value: string; live: boolean }) {
+  return (
+    <span
+      className="ml-auto flex items-center gap-2 font-mono text-base tabular-nums"
+      aria-label={`Durata registrazione ${value}`}
+    >
+      <span
+        className={cn(
+          "size-2.5 rounded-full",
+          live ? "animate-pulse bg-red-600" : "bg-muted-foreground/50",
+        )}
+        aria-hidden="true"
+      />
+      {value}
+    </span>
+  );
+}
+
 function RecordingState({
   onPause,
   onStop,
+  duration,
 }: {
   onPause: () => void;
   onStop: () => void;
+  duration: string;
 }) {
   return (
     <>
       <IconButton icon={Pause} label="Pause Recording" onClick={onPause} />
       <IconButton icon={Stop} label="Stop Recording" onClick={onStop} />
       <p className="text-sm sm:text-base">Registrazione in corso...</p>
+      <Duration value={duration} live />
     </>
   );
 }
@@ -228,15 +291,18 @@ function RecordingState({
 function PausedState({
   onResume,
   onStop,
+  duration,
 }: {
   onResume: () => void;
   onStop: () => void;
+  duration: string;
 }) {
   return (
     <>
       <IconButton icon={Play} label="Resume Recording" onClick={onResume} />
       <IconButton icon={Stop} label="Stop Recording" onClick={onStop} />
       <p className="text-sm sm:text-base">Registrazione in pausa</p>
+      <Duration value={duration} live={false} />
     </>
   );
 }
