@@ -38,6 +38,8 @@ export {
   clearAudioBackup,
   transcribeAudioBackup,
 } from "./audio/backup";
+export { deleteAllData } from "./account";
+export { isServerStorage } from "./storage";
 
 // Re-export services
 export const audioService = _audioService;

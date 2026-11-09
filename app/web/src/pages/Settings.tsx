@@ -66,13 +66,13 @@ function StorageSection() {
     <PageSection>
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-lg font-bold">Archiviazione</h2>
+          <h2 className="text-lg font-bold">Dati</h2>
           <p className="text-muted-foreground">
-            Gestisci lo spazio di archiviazione dell'applicazione.
+            Elimina definitivamente tutti i tuoi dati clinici.
           </p>
         </div>
         <Button variant="destructive" onClick={() => setOpen(true)}>
-          Svuota Archiviazione
+          Elimina tutti i dati
         </Button>
       </div>
       <ClearStorageModal open={open} onOpenChange={setOpen} />
