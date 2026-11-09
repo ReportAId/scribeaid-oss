@@ -77,6 +77,7 @@ make build       # build-web + build-backend
 | `VITE_API_URL` | - | URL del backend API (opzionale) |
 | `VITE_APP_VERSION` | `1.0.0` | Versione dell'applicazione |
 | `GIT_COMMIT` | - | Commit git (visualizzato in Impostazioni) |
+| `DATA_STORAGE` | `server` | Dove stanno i dati clinici. `server`: Postgres tramite `/api/v1` (backend con `STORAGE_MODE=postgres` e `AUTH_MODE=trusted_proxy` dietro un proxy di login). `local`: localStorage del browser, solo per demo. Per lo sviluppo (`pnpm build:shared`) il default è `local`. |
 
 ### Runtime (Docker run)
 

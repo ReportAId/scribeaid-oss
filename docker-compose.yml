@@ -23,6 +23,9 @@ services:
     build:
       context: ./app
       target: web
+      args:
+        # This stack has no login proxy, so data stays in the browser.
+        DATA_STORAGE: local
     restart: unless-stopped
     expose:
       - "3000"
