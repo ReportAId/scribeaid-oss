@@ -114,8 +114,6 @@ context for smoke testing.
 ## Endpoints (selection)
 
 - GET `/health` and `/ready` (also available under `/api`)
-- POST `/config/update`
-- GET `/connection/test`
 - POST `/audio/transcribe` (multipart: file)
 - POST `/audio/process` (multipart: file, doctorNotes, domInfo JSON string)
 - POST `/transcription/process`

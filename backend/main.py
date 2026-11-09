@@ -148,11 +148,6 @@ app.add_middleware(
 )
 
 
-class ConfigRequest(BaseModel):
-    apiKey: Optional[str] = None
-    model: Optional[str] = None
-
-
 class ExtractRequest(BaseModel):
     transcriptionText: str
     doctorNotes: Optional[str] = None
@@ -699,63 +694,6 @@ def _responses_json(
             operation=operation_name,
         )
         return {}
-
-
-@app.post("/config/update")
-def update_config(cfg: ConfigRequest) -> Dict[str, Any]:
-    global _OPENAI_API_KEY, _DEFAULT_MODEL
-    if cfg.apiKey:
-        _OPENAI_API_KEY = cfg.apiKey
-    if cfg.model:
-        _DEFAULT_MODEL = cfg.model
-    return {"success": True}
-
-
-@app.get("/connection/test")
-def test_connection() -> Dict[str, Any]:
-    client = _client()
-    if not client:
-        return {"success": False, "error": "Client OpenAI non inizializzato"}
-    try:
-        # Handle different parameter names for different models
-        completion_params = {
-            "model": _DEFAULT_MODEL,
-            "messages": [{"role": "user", "content": "Test di connessione"}],
-        }
-
-        # GPT-5 doesn't support custom temperature, only default (1)
-        if "gpt-5" not in _DEFAULT_MODEL.lower():
-            completion_params["temperature"] = 0.1
-
-        # GPT-5 and newer models use max_completion_tokens instead of max_tokens
-        if "gpt-5" in _DEFAULT_MODEL.lower():
-            completion_params["max_completion_tokens"] = 5
-        else:
-            completion_params["max_tokens"] = 5
-
-        response = client.chat.completions.create(**completion_params)
-
-        # Log usage for cost tracking
-        if hasattr(response, "usage") and response.usage:
-            input_tokens = response.usage.prompt_tokens
-            output_tokens = response.usage.completion_tokens
-            cost = _calculate_text_cost(_DEFAULT_MODEL, input_tokens, output_tokens)
-
-            _log_operation_cost(
-                "Test Connessione",
-                _DEFAULT_MODEL,
-                cost,
-                {
-                    "Input tokens": input_tokens,
-                    "Output tokens": output_tokens,
-                    "Total tokens": response.usage.total_tokens,
-                },
-            )
-
-        return {"success": True, "message": "Connessione riuscita"}
-    except Exception as e:
-        _log_exception("connection_test_failed", e, model=_DEFAULT_MODEL)
-        return {"success": False, "error": str(e)}
 
 
 WHISPER_HALLUCINATIONS = set(
