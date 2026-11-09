@@ -157,7 +157,7 @@ function ReportSection({
           <TabsTrigger value="transcription">Trascrizione</TabsTrigger>
         </TabsList>
         <TabsContent value="report" className="pt-2">
-          <ReportView report={report} />
+          <ReportView report={report} transcription={transcription} />
         </TabsContent>
         <TabsContent value="transcription" className="pt-2">
           <TranscriptionView
