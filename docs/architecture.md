@@ -26,8 +26,8 @@ graph LR
 | Component    | Path           | Role                                                                                  |
 | ------------ | -------------- | ------------------------------------------------------------------------------------- |
 | Web app      | `app/web`      | React UI: visits, recording, report review and editing, settings                      |
-| Shared logic | `app/shared/*` | Types, services and platform implementations (browser, desktop) used by the web app   |
-| Desktop      | `app/desktop`  | Electron shell around the web app                                                     |
+| Shared logic | `app/shared/*` | Types, services and browser implementations used by the web app                       |
+| Desktop      | `app/desktop`  | Experimental Electron shell that loads the web app                                    |
 | Backend      | `backend`      | Transcription (streaming and upload), report generation, guardrail, clinical data API |
 | ASR          | `asr`          | Optional OpenAI-compatible speech-to-text server for the MedWhisper model             |
 | Database     | —              | PostgreSQL, used when the backend runs with `STORAGE_MODE=postgres`                   |
@@ -37,7 +37,7 @@ and `/ws` to the backend and everything else to the web container.
 
 ## Frontend layering
 
-Pages and components never call `fetch` or `localStorage` directly. They call the `Api` object
+Pages and components do not call the backend or storage directly. They call the `Api` object
 (`app/web/src/api`), which delegates to **services** (`app/shared/services`). Services hold the
 business rules and depend on interfaces, not implementations:
 
@@ -125,7 +125,7 @@ a dose never said, a garbled word…). It checks that numbers, drug names and ri
 report all come from the transcript. It calls the LLM, so it runs by hand:
 
 ```bash
-cd backend && OPENAI_API_KEY=... uv run python -m backend.evals.report_faithfulness --runs 3
+OPENAI_API_KEY=... uv run --project backend python -m backend.evals.report_faithfulness --runs 3
 ```
 
 Run it before and after any change to the prompt, the default template or the report model.

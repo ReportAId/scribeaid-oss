@@ -37,8 +37,9 @@ Set `SMOKE_KEEP_STACK=1` to leave the containers running after the check.
 ## Local transcription
 
 ```bash
+make build-asr   # the ASR image is not published
 TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 \
-  docker compose --profile local-asr up --build -d
+  docker compose --profile local-asr up -d
 ```
 
 The ASR profile is intentionally disabled by default because it downloads a large model and needs

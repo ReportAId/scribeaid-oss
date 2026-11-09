@@ -41,7 +41,7 @@ single dependency you supply yourself is the LLM used for report generation.
 graph LR
   subgraph Client
     Web[Web app]
-    Desktop[Desktop app<br/>Electron]
+    Desktop[Desktop shell<br/>Electron, experimental]
   end
 
   Proxy[Login proxy]
@@ -51,7 +51,7 @@ graph LR
   ASR[asr/<br/>MedWhisper<br/>self-hosted]
 
   Web -->|audio stream, data API| Proxy
-  Desktop -->|audio stream| Backend
+  Desktop -.->|loads the web app| Proxy
   Proxy -->|identity headers| Backend
   Backend -->|patients, visits, reports| DB
   Backend -->|transcription| LLM
@@ -148,18 +148,24 @@ recordings, reports, or patient databases** — see [CONTRIBUTING.md](CONTRIBUTI
 
 All settings are environment variables; see [.env.example](.env.example) for the full list.
 
-| Variable                     | Default                 | Purpose                                                                            |
-| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`             | unset                   | Required by text-generation endpoints; not required to start the service or probes |
-| `OPENAI_MODEL`               | `gpt-4.1`               | General-purpose model                                                              |
-| `OPENAI_REPORT_MODEL`        | `gpt-5`                 | Report generation                                                                  |
-| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-4o-transcribe`     | Speech-to-text                                                                     |
-| `OPENAI_BASE_URL`            | unset                   | Send report generation to another OpenAI-compatible endpoint                       |
-| `TRANSCRIPTION_BASE_URL`     | unset                   | Send speech-to-text elsewhere — see below                                          |
-| `TRANSCRIPTION_API_KEY`      | unset                   | Credentials for that server, if it wants any                                       |
-| `API_URL`                    | same-origin `/api`      | Optional frontend build-time backend override                                      |
-| `WEBSOCKET_URL`              | same-origin `/ws`       | Optional frontend build-time WebSocket override                                    |
-| `DEV_BACKEND_URL`            | `http://localhost:8099` | Backend target used by the Vite development proxy                                  |
+| Variable                                          | Default                         | Purpose                                                                       |
+| ------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                                  | unset                           | LLM provider key (not needed to start the service)                            |
+| `OPENAI_BASE_URL`                                 | OpenAI                          | Another OpenAI-compatible endpoint, see [Data sovereignty](#data-sovereignty) |
+| `OPENAI_REPORT_MODEL`                             | `gpt-5`                         | Report generation                                                             |
+| `OPENAI_REASONING_EFFORT`                         | `low`                           | Reasoning effort for the report model                                         |
+| `OPENAI_VISIT_CHECK_MODEL`                        | `gpt-4.1-mini`                  | Checks that a recording is a visit before writing a report                    |
+| `OPENAI_MODEL`                                    | `gpt-4.1`                       | Patient summary and other helpers                                             |
+| `OPENAI_TRANSCRIPTION_MODEL`                      | `gpt-4o-transcribe`             | Speech-to-text                                                                |
+| `TRANSCRIPTION_BASE_URL`, `TRANSCRIPTION_API_KEY` | unset                           | Self-hosted speech-to-text, see below                                         |
+| `STORAGE_MODE`                                    | `local`                         | `postgres` to store clinical data in PostgreSQL                               |
+| `DATABASE_URL`                                    | unset                           | `postgresql+psycopg://…`, with `STORAGE_MODE=postgres`                        |
+| `AUTH_MODE`, `AUTH_ISSUER`, `AUTH_*_HEADER`       | `disabled`                      | Sign-in through a login proxy, see [deployment](docs/deployment.md)           |
+| `CORS_ALLOW_ORIGINS`                              | unset                           | Only for a web app served from another origin                                 |
+| `API_PREFIX`                                      | empty                           | Leave empty                                                                   |
+| `DATA_STORAGE` (web build)                        | `server` (image), `local` (dev) | Where the web app keeps data: PostgreSQL via the backend, or the browser      |
+| `API_URL`, `WEBSOCKET_URL` (web build)            | same origin                     | Only for a backend on another origin                                          |
+| `DEV_BACKEND_URL`                                 | `http://localhost:8099`         | Backend used by the Vite development proxy                                    |
 
 ### Data sovereignty
 
@@ -218,7 +224,8 @@ OPENAI_TRANSCRIPTION_MODEL=ReportAId/medwhisper-large-v3-ita-ct2
 With Docker, the service is behind an opt-in profile so the default stack stays light:
 
 ```bash
-TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up --build -d
+make build-asr   # the ASR image is not published
+TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up -d
 ```
 
 What this does and does not change:
