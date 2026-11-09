@@ -60,7 +60,16 @@ RISKY_PHRASES = [
     "segni di allarme", "nella norma", "buone condizioni", "vigile",
 ]
 
+# A risky phrase is fine when the transcript said the same in other words.
+RISKY_EQUIVALENTS = {"nella norma": ["normal"], "monitor": ["misuri", "controlli"]}
+
 PLACEHOLDER = re.compile(r"non riferit", re.IGNORECASE)
+# The report is the doctor's own document: it never narrates what "il medico"
+# said or did.
+NARRATION = re.compile(
+    r"\b(il|del|dal|al|dello|secondo il) medico\b|durante la visita (è stato|si è) ",
+    re.IGNORECASE,
+)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
@@ -105,8 +114,12 @@ def check(case: Dict[str, Any], report: str) -> List[str]:
         spoken = [drug, *DRUG_ALIASES.get(drug, [])]
         if drug in lower and not any(name in transcript for name in spoken):
             problems.append(f"drug not in transcript: {drug}")
+    narration = NARRATION.search(report)
+    if narration:
+        problems.append(f"narrates the doctor: '{narration.group(0)}'")
     for phrase in RISKY_PHRASES:
-        if phrase in lower and phrase not in transcript:
+        spoken = [phrase, *RISKY_EQUIVALENTS.get(phrase, [])]
+        if phrase in lower and not any(word in transcript for word in spoken):
             problems.append(f"risky phrase: '{phrase}'")
     return problems
 
