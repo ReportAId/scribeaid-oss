@@ -139,10 +139,28 @@ def _log_exception(event: str, error: Exception, **fields: Any) -> None:
         **fields,
     )
 
+def _cors_settings() -> Dict[str, Any]:
+    """Cross-origin access. The app is served same-origin, which needs no CORS.
+
+    By default any origin may call the API but without credentials (cookies),
+    so another site cannot act with a signed-in user's session. A deployment
+    that serves the web app from a different origin lists it in
+    CORS_ALLOW_ORIGINS (comma-separated) to allow credentials from it.
+    """
+    origins = [
+        origin.strip()
+        for origin in os.getenv("CORS_ALLOW_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    return {"allow_origins": origins, "allow_credentials": True} if origins else {
+        "allow_origins": ["*"],
+        "allow_credentials": False,
+    }
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    **_cors_settings(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
