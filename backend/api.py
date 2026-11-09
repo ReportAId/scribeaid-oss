@@ -3,27 +3,19 @@
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 if __package__:
     from .api_contracts import API_V1_PREFIX, APIErrorResponse
-    from .identity import CurrentIdentity, get_current_identity
+    from .api_doctor import router as doctor_router
+    from .api_session import require_current_identity
+    from .identity import CurrentIdentity
 else:
     from api_contracts import API_V1_PREFIX, APIErrorResponse
-    from identity import CurrentIdentity, get_current_identity
-
-
-def require_current_identity(
-    identity: Optional[CurrentIdentity] = Depends(get_current_identity),
-) -> CurrentIdentity:
-    """Resolve the signed-in owner; the data API is unavailable without one."""
-    if identity is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="The data API requires AUTH_MODE=trusted_proxy",
-        )
-    return identity
+    from api_doctor import router as doctor_router
+    from api_session import require_current_identity
+    from identity import CurrentIdentity
 
 
 router = APIRouter(
@@ -51,3 +43,7 @@ def get_me(identity: CurrentIdentity = Depends(require_current_identity)) -> MeR
         email=identity.email,
         display_name=identity.display_name,
     )
+
+
+# Clinical data, one module per resource.
+router.include_router(doctor_router)
