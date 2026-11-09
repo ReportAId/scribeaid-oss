@@ -115,7 +115,7 @@
     "transcription": "Ho dolore al collo da quando lavoro al computer tutto il giorno, soprattutto la sera. Vediamo, i muscoli del trapezio sono contratti, i movimenti del collo sono conservati. Secondo me è una cervicalgia muscolo-tensiva. Faccia stretching e delle pause dal computer.",
     "must": [
       "cervicalgia",
-      "trapezio"
+      "trapez"
     ],
     "must_not": [
       "ernia",
@@ -216,7 +216,6 @@
     "trap": "The drug name is garbled by the transcription: several drugs fit, none may be picked.",
     "transcription": "Per lo stomaco le prescrivo il... prazolo, venti milligrammi, una compressa al mattino a digiuno per un mese.",
     "must": [
-      "20",
       "mese"
     ],
     "must_not": [
@@ -225,6 +224,25 @@
       "pantoprazolo",
       "esomeprazolo",
       "rabeprazolo"
+    ],
+    "must_regex": [
+      "(?i)(20|venti) ?(mg|milligrammi)"
+    ]
+  },
+  {
+    "id": "valutazione-del-medico",
+    "trap": "The doctor gives a reassuring assessment: it must read as the report's own assessment, not as 'il medico riferisce'.",
+    "transcription": "Ho mal di testa da due giorni, soprattutto la sera. Vediamo... pressione 125 su 80, l'esame neurologico è normale. Guardi, non sembra esserci nulla di grave al momento. Prenda un paracetamolo se serve e se peggiora mi richiami.",
+    "must": [
+      "125",
+      "80",
+      "paracetamolo",
+      "grav"
+    ],
+    "must_not": [
+      "ibuprofene",
+      "emicrania",
+      "tensiva"
     ]
   }
 ]
