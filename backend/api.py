@@ -9,11 +9,13 @@ from pydantic import BaseModel
 if __package__:
     from .api_contracts import API_V1_PREFIX, APIErrorResponse
     from .api_doctor import router as doctor_router
+    from .api_templates import router as templates_router
     from .api_session import require_current_identity
     from .identity import CurrentIdentity
 else:
     from api_contracts import API_V1_PREFIX, APIErrorResponse
     from api_doctor import router as doctor_router
+    from api_templates import router as templates_router
     from api_session import require_current_identity
     from identity import CurrentIdentity
 
@@ -47,3 +49,4 @@ def get_me(identity: CurrentIdentity = Depends(require_current_identity)) -> MeR
 
 # Clinical data, one module per resource.
 router.include_router(doctor_router)
+router.include_router(templates_router)

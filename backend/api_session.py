@@ -1,18 +1,22 @@
 """Shared plumbing for the owner-scoped clinical routes of ``/api/v1``."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Iterator, Optional, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import Select, and_, or_
 from sqlalchemy.orm import Session
 
 if __package__:
     from .api_contracts import APIException
+    from .api_pagination import Page, PageRequest, build_page
     from .identity import CurrentIdentity, get_current_identity
     from .persistence import Database
 else:
     from api_contracts import APIException
+    from api_pagination import Page, PageRequest, build_page
     from identity import CurrentIdentity, get_current_identity
     from persistence import Database
 
@@ -72,3 +76,28 @@ def owned(owner: OwnerSession, model: type[T], row_id: UUID, kind: str) -> T:
     if row is None or getattr(row, "account_id") != owner.account_id:
         raise not_found(kind)
     return row
+
+
+def paginate(owner: OwnerSession, query: Select, model, page: PageRequest) -> Page:
+    """Keyset pagination on (created_at, id), oldest first."""
+    query = query.where(model.account_id == owner.account_id)
+    if page.after:
+        try:
+            created_at = datetime.fromisoformat(page.after["created_at"])
+            row_id = UUID(page.after["id"])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid pagination cursor")
+        query = query.where(
+            or_(
+                model.created_at > created_at,
+                and_(model.created_at == created_at, model.id > row_id),
+            )
+        )
+    rows = owner.session.scalars(
+        query.order_by(model.created_at, model.id).limit(page.limit + 1)
+    ).all()
+    return build_page(
+        rows,
+        page,
+        lambda row: {"created_at": row.created_at.isoformat(), "id": str(row.id)},
+    )
