@@ -17,5 +17,5 @@ class NoRuntimeConfigEndpointsTest(unittest.TestCase):
                 ("get", "/connection/test"),
                 ("get", "/api/connection/test"),
             ]:
-                response = getattr(client, method)(path, json={"apiKey": "x"})
+                response = client.request(method.upper(), path, json={"apiKey": "x"})
                 self.assertIn(response.status_code, (404, 405), path)
