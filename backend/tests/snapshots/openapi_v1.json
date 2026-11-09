@@ -1,5 +1,64 @@
 {
   "paths": {
+    "/api/v1/account": {
+      "delete": {
+        "description": "Permanently delete the signed-in owner's account and all its data.\n\nThe next request from the same sign-in starts with a new, empty account.",
+        "operationId": "delete_account_api_v1_account_delete",
+        "parameters": [
+          {
+            "description": "Must be true: the deletion cannot be undone.",
+            "in": "query",
+            "name": "confirm",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Must be true: the deletion cannot be undone.",
+              "title": "Confirm",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Delete Account",
+        "tags": [
+          "v1"
+        ]
+      }
+    },
     "/api/v1/config": {
       "delete": {
         "operationId": "delete_config_api_v1_config_delete",
