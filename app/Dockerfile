@@ -10,6 +10,12 @@ ENV WEBSOCKET_URL=$WEBSOCKET_URL
 ARG API_URL
 ENV API_URL=$API_URL
 
+# Clinical data storage: "server" (Postgres via /api/v1, needs the backend
+# with STORAGE_MODE=postgres behind an authenticating proxy) or "local"
+# (the browser's localStorage, for demos).
+ARG DATA_STORAGE=server
+ENV DATA_STORAGE=$DATA_STORAGE
+
 FROM base AS build
 COPY . /usr/src/app
 WORKDIR /usr/src/app

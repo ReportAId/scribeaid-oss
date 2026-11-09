@@ -73,17 +73,16 @@ function UserMenu() {
   const docFName = doctor.name;
   const docEmail = doctor.email;
 
-  // These errors are necessary until the doctor api is fully typed
-  if (!docLName || !docFName) {
-    throw new Error("Doctor's first name or last name is missing");
-  }
-  if (!docEmail) {
-    throw new Error("Doctor's email is missing");
-  }
-
-  const docInitials = doctor.initials || `${docFName[0]}${docLName[0]}`;
-  const docTitle = `Dott. ${docLName}`;
-  const docTitleFull = `Dott. ${docFName} ${docLName}`;
+  // A doctor who has not filled in their profile yet (first sign-in) has no
+  // name: show their email until the setup dialog is completed.
+  const hasName = Boolean(docFName && docLName);
+  const docInitials =
+    doctor.initials ||
+    (hasName
+      ? `${docFName[0]}${docLName[0]}`
+      : (docEmail || "?")[0].toUpperCase());
+  const docTitle = hasName ? `Dott. ${docLName}` : docEmail || "Profilo";
+  const docTitleFull = hasName ? `Dott. ${docFName} ${docLName}` : docTitle;
 
   return (
     <DropdownMenu>
