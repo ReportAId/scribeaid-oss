@@ -318,7 +318,7 @@ _OPENAI_BASE_URL: Optional[str] = os.getenv("OPENAI_BASE_URL") or None
 _DEFAULT_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1")
 _REPORT_MODEL: str = os.getenv("OPENAI_REPORT_MODEL", "gpt-5")
 _TRANSCRIPTION_MODEL: str = os.getenv(
-    "OPENAI_TRANSCRIPTION_MODEL", "gpt-4o-transcribe"
+    "OPENAI_TRANSCRIPTION_MODEL", "gpt-transcribe"
 )
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
 _REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT") or "low"
@@ -334,6 +334,8 @@ _TRANSCRIPTION_API_KEY: Optional[str] = os.getenv("TRANSCRIPTION_API_KEY") or No
 
 # Prezzi OpenAI per token (per 1000 tokens)
 OPENAI_PRICING = {
+    # Estimate: same per-minute price as gpt-4o-transcribe; check the provider's pricing.
+    "gpt-transcribe": 0.006,
     "gpt-4o-transcribe": 0.006,
     "gpt-4o-mini-transcribe": 0.006,  # per minuto di audio
     "gpt-4o-transcribe-diarize": 0.006,  # per minuto di audio

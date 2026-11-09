@@ -161,7 +161,7 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `OPENAI_REASONING_EFFORT`                         | `low`                           | Reasoning effort for the report model                                         |
 | `OPENAI_VISIT_CHECK_MODEL`                        | `gpt-4.1-mini`                  | Checks that a recording is a visit before writing a report                    |
 | `OPENAI_MODEL`                                    | `gpt-4.1`                       | Patient summary and other helpers                                             |
-| `OPENAI_TRANSCRIPTION_MODEL`                      | `gpt-4o-transcribe`             | Speech-to-text                                                                |
+| `OPENAI_TRANSCRIPTION_MODEL`                      | `gpt-transcribe`                | Speech-to-text                                                                |
 | `TRANSCRIPTION_BASE_URL`, `TRANSCRIPTION_API_KEY` | unset                           | Self-hosted speech-to-text, see below                                         |
 | `STORAGE_MODE`                                    | `local`                         | `postgres` to store clinical data in PostgreSQL                               |
 | `DATABASE_URL`                                    | unset                           | `postgresql+psycopg://…`, with `STORAGE_MODE=postgres`                        |

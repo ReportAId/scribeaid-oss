@@ -54,7 +54,7 @@ The service and its probes start without environment variables. Text-generation 
 | `OPENAI_GUIDELINES_MODEL`          | `OPENAI_MODEL`                                  | Visit-guidelines model.                                                                        |
 | `OPENAI_REASONING_EFFORT`          | `low`                                           | Reasoning effort sent to models that support it.                                               |
 | `OPENAI_VISIT_CHECK_MODEL`         | `gpt-4.1-mini`                                  | Checks the transcription is a visit before writing a report (`visit_guard.py`).                |
-| `OPENAI_TRANSCRIPTION_MODEL`       | `gpt-4o-transcribe`                             | Speech-to-text model.                                                                          |
+| `OPENAI_TRANSCRIPTION_MODEL`       | `gpt-transcribe`                                | Speech-to-text model.                                                                          |
 | `TRANSCRIPTION_BASE_URL`           | empty                                           | Base URL for a separate OpenAI-compatible speech-to-text service.                              |
 | `TRANSCRIPTION_API_KEY`            | `OPENAI_API_KEY` or `local`                     | API key for the separate speech-to-text service.                                               |
 | `STORAGE_MODE`                     | `local`                                         | Persistence mode: `local` or `postgres`.                                                       |
