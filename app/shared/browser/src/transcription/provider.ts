@@ -98,6 +98,10 @@ export class TranscriptionProvider implements ITranscriptionProvider {
       ws.onclose = () => {
         if (this.ws !== ws || this.done) return;
         this.logger.warn("WebSocket closed unexpectedly, reconnecting");
+        // Chunks in flight when the connection dropped may be lost.
+        this.errorListeners.forEach((callback) =>
+          callback(new Error("Connessione alla trascrizione interrotta.")),
+        );
         this.scheduleReconnect();
       };
     });

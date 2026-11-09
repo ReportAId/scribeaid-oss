@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { AudioRecorder } from "./VisitRecording/AudioRecorder";
 import { TranscriptPreview } from "./VisitRecording/TranscriptPreview";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getApi } from "@/lib/utils";
 import { PatientView } from "@/components/PatientView";
 import { PageSection } from "@/components/PageSection";
@@ -19,7 +19,26 @@ import {
 import type { ReportData, VisitCheck } from "shared-types";
 import { Button } from "@/components/ui/button";
 import { VisitNotes } from "./VisitRecording/VisitNotes";
-import { NotMedicalContentError, VisitCheckWarningError } from "shared-browser";
+import {
+  NotMedicalContentError,
+  VisitCheckWarningError,
+  clearAudioBackup,
+  readAudioBackup,
+  transcribeAudioBackup,
+} from "shared-browser";
+
+// The live transcript has gaps: rebuild it from the whole-visit backup.
+// Falls back to the live text if the backup is missing or fails.
+async function transcriptFromBackup(live: string) {
+  try {
+    const recording = await readAudioBackup();
+    if (!recording) return live;
+    return (await transcribeAudioBackup(recording)) || live;
+  } catch {
+    console.error("Could not transcribe the audio backup");
+    return live;
+  }
+}
 
 export default function VisitRecording() {
   const params = useParams();
@@ -31,6 +50,9 @@ export default function VisitRecording() {
     isPending: reportPending,
   } = useNewReport();
   const [waitModalOpen, setWaitModalOpen] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  // Set when live transcription reported a problem during this recording.
+  const liveProblem = useRef(false);
   const [notVisitReason, setNotVisitReason] = useState<string | null>(null);
   const [warning, setWarning] = useState<{
     visitCheck: VisitCheck;
@@ -55,6 +77,9 @@ export default function VisitRecording() {
       newReport(
         { visitId, recordingUrl: null, transcription, confirmed },
         {
+          onSuccess: () => {
+            clearAudioBackup().catch(() => {});
+          },
           onError: (error) => {
             setWaitModalOpen(false);
             if (error instanceof NotMedicalContentError) {
@@ -76,12 +101,26 @@ export default function VisitRecording() {
   );
 
   useEffect(() => {
-    const unsub = getApi().onTranscriptionComplete(async (content) => {
-      createReport(content, false);
-    });
-    return () => {
-      unsub();
-    };
+    const api = getApi();
+    const unsub = [
+      api.onTranscriptionStart(() => {
+        liveProblem.current = false;
+      }),
+      api.onTranscriptionError(() => {
+        liveProblem.current = true;
+      }),
+      api.onTranscriptionComplete(async (content) => {
+        let transcription = content;
+        if (liveProblem.current || !content.trim()) {
+          setRecovering(true);
+          setWaitModalOpen(true);
+          transcription = await transcriptFromBackup(content);
+          setRecovering(false);
+        }
+        createReport(transcription, false);
+      }),
+    ];
+    return () => unsub.forEach((u) => u());
   }, [createReport]);
 
   if (isLoading) {
@@ -100,6 +139,7 @@ export default function VisitRecording() {
         open={waitModalOpen}
         onOpenChange={setWaitModalOpen}
         createdReport={createdReport}
+        recovering={recovering}
       />
       <NotMedicalModal
         reason={notVisitReason}
@@ -145,13 +185,27 @@ function WaitModalOpen({
   open,
   onOpenChange,
   createdReport,
+  recovering,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   createdReport?: ReportData & { visitCheck?: VisitCheck };
+  recovering: boolean;
 }) {
   let content;
-  if (createdReport) {
+  if (recovering) {
+    content = (
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Recupero della trascrizione</DialogTitle>
+          <DialogDescription>
+            La trascrizione in tempo reale ha avuto problemi: sto trascrivendo
+            la registrazione completa. Può richiedere fino a un minuto.
+          </DialogDescription>
+        </DialogHeader>
+      </DialogContent>
+    );
+  } else if (createdReport) {
     content = (
       <DialogContent>
         <DialogHeader>
