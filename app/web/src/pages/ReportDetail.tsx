@@ -13,6 +13,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { UncertainWordsDialog } from "@/components/UncertainWordsDialog";
 import { countUncertain } from "@/lib/uncertain";
+import { flushReportEdits, nextPaint } from "@/lib/report-autosave";
+import { useQueryClient } from "@tanstack/react-query";
+import { reportByIdQueryOptions } from "@/lib/queries/report-by-id";
 
 export default function ReportDetail() {
   const { reportId } = useParams();
@@ -59,12 +62,20 @@ function ReportDetailContent({ report }: { report: ReportData }) {
     isError: visitError,
   } = useVisitById(visitId);
   const [confirmPrint, setConfirmPrint] = useState(0);
+  const queryClient = useQueryClient();
 
-  const onPrint = () => {
-    const uncertain = (report.sections ?? []).reduce(
+  const onPrint = async () => {
+    // Print what is on screen: save pending edits and read them back first.
+    await flushReportEdits();
+    const saved = await queryClient.fetchQuery(
+      reportByIdQueryOptions(report.id),
+    );
+    const uncertain = (saved?.sections ?? []).reduce(
       (total, section) => total + countUncertain(section.content),
       0,
     );
+    // Let the print view re-render with the saved text before printing.
+    await nextPaint();
     if (uncertain > 0) setConfirmPrint(uncertain);
     else window.print();
   };
