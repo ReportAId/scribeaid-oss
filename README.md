@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scribeaid-logo-dark.png">
+    <img alt="ScribeAId" src="docs/assets/scribeaid-logo.png" width="360">
+  </picture>
+</p>
+
 # ScribeAId
 
 An open-source clinical scribe. ScribeAId records a doctor–patient visit, transcribes it, and
@@ -37,12 +44,16 @@ graph LR
     Desktop[Desktop app<br/>Electron]
   end
 
+  Proxy[Login proxy]
   Backend[Backend<br/>FastAPI]
+  DB[(PostgreSQL)]
   LLM[LLM provider]
   ASR[asr/<br/>MedWhisper<br/>self-hosted]
 
-  Web -->|audio stream| Backend
+  Web -->|audio stream, data API| Proxy
   Desktop -->|audio stream| Backend
+  Proxy -->|identity headers| Backend
+  Backend -->|patients, visits, reports| DB
   Backend -->|transcription| LLM
   Backend -.->|transcription, self-hosted| ASR
   Backend -->|report generation| LLM
@@ -52,9 +63,18 @@ Transcription goes to the LLM provider by default, or to a self-hosted
 [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) instance when
 `TRANSCRIPTION_BASE_URL` is set — in which case the audio never leaves your infrastructure.
 
-The frontend is shared between the web and desktop builds. Platform-specific behaviour (audio
-capture, storage) is routed through service classes so the browser can use `MediaRecorder` and
-`localStorage` while the desktop build can override them with Node APIs.
+Clinical data (doctors' settings, templates, patients, visits and reports) is stored in
+PostgreSQL through the backend's `/api/v1` data API. Each signed-in user, identified by a login
+proxy in front of the backend, only ever sees their own data. For demos and local development the
+web app can instead be built to keep everything in the browser's `localStorage`
+(`DATA_STORAGE=local`).
+
+The frontend is shared between the web and desktop builds. Storage, audio capture and the backend
+calls sit behind interfaces, so each platform and each storage mode plugs in its own
+implementation without touching the pages.
+
+How a visit flows through the system, the data model, identity and data isolation, and the report
+quality checks are described in **[docs/architecture.md](docs/architecture.md)**.
 
 ## MedWhisper: our open-source Italian clinical ASR model
 
@@ -75,14 +95,14 @@ your own infrastructure. See [Running transcription locally](#running-transcript
 
 ## Repository layout
 
-| Path           | What it is                                                |
-| -------------- | --------------------------------------------------------- |
-| `app/web`      | The frontend — runs in a browser or inside Electron       |
-| `app/desktop`  | Electron shell hosting the web app with Node API access   |
-| `app/shared/*` | Types and service classes shared across platforms         |
-| `backend`      | FastAPI service: transcription and report generation      |
-| `asr`          | Optional self-hosted speech-to-text server for MedWhisper |
-| `docs`         | Deployment, Docker, and privacy documentation             |
+| Path           | What it is                                                 |
+| -------------- | ---------------------------------------------------------- |
+| `app/web`      | The frontend — runs in a browser or inside Electron        |
+| `app/desktop`  | Electron shell hosting the web app with Node API access    |
+| `app/shared/*` | Types and service classes shared across platforms          |
+| `backend`      | FastAPI service: transcription and report generation       |
+| `asr`          | Optional self-hosted speech-to-text server for MedWhisper  |
+| `docs`         | Architecture, deployment, Docker and privacy documentation |
 
 ## Requirements
 
@@ -216,8 +236,14 @@ at; leave both unset and everything goes to OpenAI exactly as before.
 
 ## Deployment
 
-The default Compose stack builds the generic web and backend images locally, then exposes them on
-one origin through a small Nginx gateway:
+**For real users** you need the two published images (`ghcr.io/reportaid/scribeaid-web` and
+`-backend`), a PostgreSQL database, a login proxy (for example oauth2-proxy) in front of the
+backend, and an LLM provider. **[docs/deployment.md](docs/deployment.md)** walks through the
+database and migrations, login and identity headers, routing, every configuration variable, the
+checks after a deploy, and rollback.
+
+**To try it locally**, the default Compose stack builds the web and backend images, keeps data in
+the browser and has no login. It exposes everything on one origin through a small Nginx gateway:
 
 ```bash
 docker compose up --build -d
@@ -229,7 +255,7 @@ all other paths to the web container. Run the repeatable smoke test with `make s
 uses isolated ports, verifies the web and health endpoint, checks the browser's WebSocket URL, and
 then removes the test stack.
 
-See [docs/deployment.md](docs/deployment.md) and [docs/docker.md](docs/docker.md).
+See [docs/docker.md](docs/docker.md) for the local stack.
 
 ## Contributing
 
