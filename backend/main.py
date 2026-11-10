@@ -66,7 +66,6 @@ app = FastAPI(
 install_api_error_handlers(app)
 app.include_router(api_v1_router)
 
-# Configurazione logging con livello forte per errori
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -332,7 +331,8 @@ _VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL", "gpt-4.1-mini")
 _TRANSCRIPTION_BASE_URL: Optional[str] = os.getenv("TRANSCRIPTION_BASE_URL") or None
 _TRANSCRIPTION_API_KEY: Optional[str] = os.getenv("TRANSCRIPTION_API_KEY") or None
 
-# Prezzi OpenAI per token (per 1000 tokens)
+# Provider prices in USD: per 1,000 tokens for text models, per minute of audio
+# for transcription models.
 OPENAI_PRICING = {
     # Estimate: same per-minute price as gpt-4o-transcribe; check the provider's pricing.
     "gpt-transcribe": 0.006,
@@ -509,12 +509,9 @@ def _structured_completion(
     operation_name: str = "Structured Response",
 ) -> BaseModel:
     """
-    Generate structured output using OpenAI's Responses API with Pydantic models.
-    Uses the new responses.parse API as intended for GPT-5 and structured outputs.
+    Generate structured output with the Responses API, parsed into a Pydantic model.
     """
     try:
-        # Use the new Responses API with Pydantic model
-        # Convert messages to the input format expected by responses API
         input_messages = [
             {"role": msg["role"], "content": msg["content"]} for msg in messages
         ]
@@ -784,7 +781,6 @@ async def transcribe_audio(
         duration_ms = int((time.time() - start) * 1000)
         duration_seconds = duration_ms / 1000
 
-        # Calcola e logga il costo della trascrizione
         transcription_cost = _calculate_transcription_cost(
             _TRANSCRIPTION_MODEL, duration_seconds
         )
@@ -1034,7 +1030,7 @@ async def websocket_transcribe(websocket: WebSocket):
                         )
                         processing_time = time.time() - chunk_start_time
 
-                        # Stima durata audio: ~5 secondi per chunk standard
+                        # Chunks are ~5 s of audio; their exact length is not known here.
                         estimated_audio_duration = 5.0
                         chunk_cost = _calculate_transcription_cost(
                             _TRANSCRIPTION_MODEL, estimated_audio_duration
@@ -1095,7 +1091,6 @@ async def websocket_transcribe(websocket: WebSocket):
                         )
             elif data.get("type") == "stop":
                 # Send final accumulated transcription
-                # Log del costo totale della sessione
                 _log_operation_cost(
                     "Sessione Streaming Completa",
                     _TRANSCRIPTION_MODEL,
@@ -1312,7 +1307,7 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
 
     template_sections = req.customTemplate
 
-    # Crea una descrizione strutturata delle sezioni per il prompt
+    # Describe the template's sections for the prompt.
     num_sections = len(template_sections)
     section_names = [
         section.get("title") or section["id"] for section in template_sections
@@ -1386,9 +1381,7 @@ TRASCRIZIONE DELLA VISITA:
             "le note del medico hanno priorità sulla trascrizione."
         )
 
-    # Use Pydantic model for structured output - much cleaner!
-    # Increase token limit for GPT-5 to allow complete section content generation
-    # GPT-5 needs more tokens for structured JSON output with content
+    # Room for every section of a long visit's report.
     max_tokens = 10000
 
     structured_report = _structured_completion(
