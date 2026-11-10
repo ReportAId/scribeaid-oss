@@ -18,14 +18,17 @@ import {
 } from "@/components/ui/collapsible";
 import { UncertainWordsDialog } from "./UncertainWordsDialog";
 import { countUncertain } from "@/lib/uncertain";
+import { UncertainContextDialog } from "./UncertainContextDialog";
 import { useAutosave, type SaveState } from "@/lib/report-autosave";
 
 export function ReportView({
   report,
   editable,
+  transcription,
 }: {
   report: ReportData;
   editable?: boolean;
+  transcription?: string | null;
 }) {
   const sections = Array.isArray(report.sections) ? [...report.sections] : [];
 
@@ -51,6 +54,7 @@ export function ReportView({
               key={section.id}
               section={section}
               reportId={report.id}
+              transcription={transcription}
             />
           ))
         )}
@@ -62,10 +66,13 @@ export function ReportView({
 function ReportSection({
   section,
   reportId,
+  transcription,
 }: {
   section: ReportSection;
   reportId: string;
+  transcription?: string | null;
 }) {
+  const [showUncertain, setShowUncertain] = useState(false);
   const initialContent = section.content ?? "";
   const [content, setContent] = useState(initialContent);
   const [editing, setEditing] = useState(false);
@@ -166,13 +173,6 @@ function ReportSection({
                   {section.title || "Sezione"}
                 </span>
                 <span className="text-xs text-muted-foreground">{preview}</span>
-                {uncertain > 0 && (
-                  <span className="mt-1 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
-                    {uncertain === 1
-                      ? "1 parola da verificare [?]"
-                      : `${uncertain} parole da verificare [?]`}
-                  </span>
-                )}
               </span>
               <ChevronDown
                 className={cn(
@@ -204,6 +204,25 @@ function ReportSection({
           </Button>
         </div>
       </div>
+      {uncertain > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowUncertain(true)}
+          className="w-fit rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-200"
+        >
+          {uncertain === 1
+            ? "1 parola da verificare [?]"
+            : `${uncertain} parole da verificare [?]`}{" "}
+          · vedi nella trascrizione
+        </button>
+      )}
+      <UncertainContextDialog
+        open={showUncertain}
+        onOpenChange={setShowUncertain}
+        title={section.title || "Sezione"}
+        content={content}
+        transcription={transcription}
+      />
       <UncertainWordsDialog
         count={confirmCopy}
         action="Copia"
