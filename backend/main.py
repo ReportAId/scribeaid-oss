@@ -185,10 +185,6 @@ class SummarizeRequest(BaseModel):
     doctorNotes: Optional[str] = None
 
 
-class AnalyzePageRequest(BaseModel):
-    htmlContent: str
-
-
 class ProcessTranscriptionRequest(BaseModel):
     transcription: str
     doctorNotes: Optional[str] = None
@@ -207,13 +203,6 @@ class ReprocessTranscriptionRequest(BaseModel):
     transcription: str
     originalSummary: Optional[str] = None
     domInfo: Optional[Dict[str, Any]] = None
-
-
-class AgentFillRequest(BaseModel):
-    pageHtml: str
-    targetData: Dict[str, str]
-    currentValues: Dict[str, str] = {}
-    attempt: int = 1
 
 
 class ComposeNotesRequest(BaseModel):
@@ -258,11 +247,6 @@ class StructuredMedicalReport(BaseModel):
 
 class GenerateTextRequest(BaseModel):
     prompt: str
-
-
-class FieldMappingRequest(BaseModel):
-    pageFields: List[Dict[str, Any]]
-    reportData: Dict[str, Any]
 
 
 REPORT_SECTION_TEMPLATES: List[Dict[str, Any]] = [
@@ -1525,42 +1509,6 @@ def summarize_text(req: SummarizeRequest) -> Dict[str, Any]:
     return {"summary": text}
 
 
-@app.post("/page/analyze")
-@app.post("/api/page/analyze")
-def analyze_page(req: AnalyzePageRequest) -> Dict[str, Any]:
-    client = _client()
-    if not client:
-        raise RuntimeError("Client OpenAI non inizializzato. Chiave API mancante.")
-    if not req.htmlContent:
-        raise RuntimeError("Nessun contenuto HTML fornito per l'analisi")
-
-    html = req.htmlContent[:50000]
-    system_prompt = "Analizza l'HTML per i campi di input (input, textarea, select) che potrebbero essere compilati con informazioni da una dettatura medica. Estrai nome, id, tipo, etichetta, opzioni, scopo, sezione."
-
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": f"HTML:\n\n{html}"},
-    ]
-    text = _responses_text(
-        client,
-        _DEFAULT_MODEL,
-        messages=messages,
-        max_output_tokens=400,
-        operation_name="Analisi Pagina HTML",
-    )
-    import json
-
-    try:
-        data = json.loads(text or "{}")
-    except Exception:
-        data = {"count": 0, "fields": []}
-    if "fields" not in data:
-        data["fields"] = []
-    if "count" not in data:
-        data["count"] = len(data["fields"]) if isinstance(data["fields"], list) else 0
-    return data
-
-
 @app.post("/audio/process")
 @app.post("/api/audio/process")
 async def process_audio(
@@ -1715,56 +1663,6 @@ def reprocess_transcription(req: ReprocessTranscriptionRequest) -> Dict[str, Any
         "summary": summary,
         "structured_data": structured,
     }
-
-
-@app.post("/agent/fill")
-@app.post("/api/agent/fill")
-def agent_fill(req: AgentFillRequest) -> Dict[str, Any]:
-    client = _client()
-    if not client:
-        raise RuntimeError("Client OpenAI non inizializzato. Chiave API mancante.")
-    if not req.pageHtml or not req.targetData:
-        raise RuntimeError(
-            "L'HTML della pagina e i dati target sono richiesti per la compilazione automatica del modulo"
-        )
-
-    system_prompt = "Sei un agente intelligente per la compilazione di moduli web. Analizza lo stato attuale di una pagina web e fornisci azioni specifiche per compilare i campi del modulo con i dati target."
-    user_prompt = (
-        "DATI TARGET DA INSERIRE:\n"
-        + (str(req.targetData))
-        + "\n\nVALORI ATTUALI DEI CAMPI (se presenti):\n"
-        + (str(req.currentValues))
-        + "\n\nHTML PAGINA ATTUALE:\n"
-        + req.pageHtml[:40000]
-    )
-
-    plan_text = _responses_text(
-        client,
-        os.getenv("OPENAI_AGENT_MODEL", _DEFAULT_MODEL),
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        max_output_tokens=600,
-        operation_name="Compilazione Automatica Form",
-    )
-    import json
-
-    try:
-        data = json.loads(plan_text or "{}")
-    except Exception:
-        data = {
-            "status": "in_progress",
-            "confidence": 50,
-            "actions": [],
-            "analysis": {
-                "fields_found": [],
-                "fields_completed": [],
-                "fields_remaining": [],
-                "issues": [],
-            },
-        }
-    return data
 
 
 @app.post("/notes/compose")
@@ -1976,173 +1874,6 @@ def generate_text(req: GenerateTextRequest) -> Dict[str, Any]:
         operation_name="Generazione Testo",
     )
     return {"text": text}
-
-
-@app.post("/fields/map")
-@app.post("/api/fields/map")
-def map_fields_intelligently(req: FieldMappingRequest) -> Dict[str, Any]:
-    """
-    AI-powered intelligent mapping between page form fields and report data.
-    Uses OpenAI to understand semantic relationships and create optimal mappings.
-    """
-    client = _client()
-    if not client:
-        raise RuntimeError("Client OpenAI non inizializzato. Chiave API mancante.")
-
-    # Prepare field information for AI analysis
-    page_fields_info = []
-    for field in req.pageFields:
-        field_info = {
-            "name": field.get("name", ""),
-            "type": field.get("type", ""),
-            "label": field.get("label", ""),
-            "purpose": field.get("purpose", ""),
-            "context": field.get("context", ""),
-            "options": field.get("options", []),
-        }
-        page_fields_info.append(field_info)
-
-    # Combine all report content into a single comprehensive text
-    full_report_content = ""
-    patient_info = ""
-
-    # Extract patient information first
-    if "patient" in req.reportData and isinstance(req.reportData["patient"], dict):
-        patient_data = req.reportData["patient"]
-        patient_parts = []
-        for key, value in patient_data.items():
-            if value:
-                patient_parts.append(f"{key}: {value}")
-        patient_info = "INFORMAZIONI PAZIENTE:\n" + "\n".join(patient_parts) + "\n\n"
-
-    # Combine all text content from the report
-    content_parts = []
-
-    # Add the main content if available
-    if "content" in req.reportData and isinstance(req.reportData["content"], str):
-        content_parts.append(req.reportData["content"])
-
-    # Add all other string fields (sections)
-    for key, value in req.reportData.items():
-        if (
-            key not in ["content", "patient", "visitType", "visitDate"]
-            and isinstance(value, str)
-            and value.strip()
-        ):
-            content_parts.append(f"{key.upper()}:\n{value}")
-
-    # Combine everything
-    full_report_content = (
-        patient_info + "\n\nCONTENUTO REFERTO:\n" + "\n\n".join(content_parts)
-    )
-
-    # Note: We have all the data we need in full_report_content
-
-    prompt = f"""You are an AI expert in medical form field mapping. Your task is to intelligently extract and map relevant information from a medical report to web form fields.
-
-FORM FIELDS AVAILABLE ON PAGE:
-{json.dumps(page_fields_info, indent=2)}
-
-COMPLETE MEDICAL REPORT CONTENT:
-{full_report_content}
-
-Your task is to:
-1. Analyze the complete medical report content
-2. Extract relevant information for each form field
-3. Map the most appropriate content to each field
-
-For each form field, analyze:
-- Field name and purpose (e.g., 'anamnesi_familiare' = family history)
-- What information from the report would be most relevant
-- Extract and adapt the content appropriately
-
-Guidelines:
-- Extract relevant portions from the full report content
-- Adapt content length to field type (short for inputs, longer for textareas)
-- Focus on medical relevance and accuracy
-- Only create mappings with confidence >= 70
-- For patient info fields, use patient data; for medical fields, use report content
-
-For each mapping, provide:
-- field: The exact form field object from the page
-- dataKey: A descriptive key for what data you're extracting
-- value: The actual extracted/adapted content to fill
-- confidence: Score from 0-100 indicating mapping confidence
-- reasoning: Brief explanation of the extraction/mapping logic
-
-Return your response as a JSON object with this structure:
-{{
-    "mappings": [
-        {{
-            "field": {{ /* exact field object from page */ }},
-            "dataKey": "extracted_content_description",
-            "value": "actual extracted content to fill in the field",
-            "confidence": 85,
-            "reasoning": "Extracted family history information from anamnesi section for anamnesi_familiare field"
-        }}
-    ]
-}}
-"""
-
-    try:
-        # Handle different parameter names for different models
-        completion_params = {
-            "model": _DEFAULT_MODEL,
-            "messages": [{"role": "user", "content": prompt}],
-        }
-
-        # GPT-5 doesn't support custom temperature, only default (1)
-        if "gpt-5" not in _DEFAULT_MODEL.lower():
-            completion_params["temperature"] = 0.3
-
-        # GPT-5 and newer models use max_completion_tokens instead of max_tokens
-        if "gpt-5" in _DEFAULT_MODEL.lower():
-            completion_params["max_completion_tokens"] = 2000
-        else:
-            completion_params["max_tokens"] = 2000
-
-        response = client.chat.completions.create(**completion_params)
-
-        # Calcola e logga il costo
-        if hasattr(response, "usage") and response.usage:
-            input_tokens = response.usage.prompt_tokens
-            output_tokens = response.usage.completion_tokens
-            cost = _calculate_text_cost(_DEFAULT_MODEL, input_tokens, output_tokens)
-
-            _log_operation_cost(
-                "Mappatura Campi AI",
-                _DEFAULT_MODEL,
-                cost,
-                {
-                    "Input tokens": input_tokens,
-                    "Output tokens": output_tokens,
-                    "Total tokens": response.usage.total_tokens,
-                    "Campi analizzati": len(req.pageFields),
-                },
-            )
-
-        result_text = response.choices[0].message.content.strip()
-
-        # Try to parse the JSON response
-        try:
-            result = json.loads(result_text)
-            return result
-        except json.JSONDecodeError:
-            # If parsing fails, try to extract JSON from the response
-            import re
-
-            json_match = re.search(r"\{.*\}", result_text, re.DOTALL)
-            if json_match:
-                result = json.loads(json_match.group())
-                return result
-            else:
-                # Fallback: return empty mappings
-                _log_event(logging.WARNING, "field_mapping_response_parse_failed")
-                return {"mappings": []}
-
-    except Exception as e:
-        _log_exception("field_mapping_failed", e)
-        return {"mappings": []}
 
 
 @app.get("/")
