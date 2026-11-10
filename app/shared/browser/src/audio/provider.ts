@@ -55,7 +55,6 @@ export class AudioProvider implements IAudioProvider {
         const processor = audioCtx.createScriptProcessor(4096, 1, 1);
         source.connect(processor);
         processor.connect(audioCtx.destination);
-        // how do i enqueue chunks of audio data into the controller?
         processor.onaudioprocess = (e) => {
           const inputData = e.inputBuffer.getChannelData(0);
           controller.enqueue(new Float32Array(inputData));
