@@ -122,8 +122,6 @@ context for smoke testing.
 - POST `/text/extract-structured-data`
 - POST `/report/generate`
 - POST `/text/summarize`
-- POST `/page/analyze`
-- POST `/agent/fill`
 - POST `/notes/compose`
 - POST `/patient/summary`
 - POST `/visit/template`
