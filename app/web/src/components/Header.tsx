@@ -71,7 +71,8 @@ function UserMenu() {
 
   const docLName = doctor.surname;
   const docFName = doctor.name;
-  const docEmail = doctor.email;
+  // Only a real address: a login proxy may pass an opaque user id instead.
+  const docEmail = doctor.email?.includes("@") ? doctor.email : "";
 
   // A doctor who has not filled in their profile yet (first sign-in) has no
   // name: show their email until the setup dialog is completed.

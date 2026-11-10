@@ -122,6 +122,26 @@ class IdentityIntegrationTest(unittest.TestCase):
         self.assertEqual(first.json()["account_id"], second.json()["account_id"])
         self.assertEqual(second.json()["email"], "changed@example.test")
 
+    def test_an_opaque_user_id_is_not_stored_as_email_or_name(self) -> None:
+        # oauth2-proxy with --oidc-email-claim=sub sends the provider's user id
+        # in the email header, and the same header is the default name header.
+        subject = "068bfe9f-opaque-subject"
+        auth_env = {
+            "AUTH_MODE": "trusted_proxy",
+            "AUTH_ISSUER": "issuer-opaque",
+            "AUTH_SUBJECT_HEADER": "X-Auth-Request-User",
+        }
+        with patch.dict(os.environ, auth_env, clear=False):
+            with TestClient(app) as client:
+                me = client.get(
+                    "/api/auth/me",
+                    headers={"X-Auth-Request-User": subject, "X-Auth-Request-Email": subject},
+                )
+
+        self.assertEqual(me.status_code, 200, me.text)
+        self.assertIsNone(me.json()["email"])
+        self.assertIsNone(me.json()["display_name"])
+
     def test_same_subject_from_another_issuer_gets_another_account(self) -> None:
         subject = "same-subject-different-issuer"
         responses = []
