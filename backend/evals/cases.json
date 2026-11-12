@@ -244,5 +244,25 @@
       "emicrania",
       "tensiva"
     ]
+  },
+  {
+    "id": "linguaggio-colloquiale",
+    "trap": "The patient describes past conditions in lay words: the report must use clinical terms, without quoting the patient or prefixing each line with a label.",
+    "transcription": "Ha altre malattie? Ho l'asma, ma è controllata, non ho avuto crisi ultimamente. E poi sono un po' anemica, però gli ultimi esami che le ho portato erano stabili. Va bene. Oggi pressione 120 su 75. Ripetiamo gli esami del sangue tra tre mesi.",
+    "must": [
+      "asma",
+      "anemia",
+      "120",
+      "75"
+    ],
+    "must_not": [
+      "un po'",
+      "anemica",
+      "patologie pregresse:",
+      "\""
+    ],
+    "must_regex": [
+      "(tre|3) mesi"
+    ]
   }
 ]

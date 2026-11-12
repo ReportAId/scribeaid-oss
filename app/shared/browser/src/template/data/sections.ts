@@ -73,7 +73,7 @@ const SECTION_DESCRIPTIONS = {
     "Esempi: 'Dolore toracico acuto', 'Sospetta lombalgia', 'Controllo post-operatorio'.",
   conclusioni:
     "Sintesi e chiusura del referto. Può includere, se presenti: " +
-    "- breve riepilogo anamnestico e del quadro attuale; " +
+    "- breve sintesi del quadro attuale, senza ripetere quanto già riportato nelle altre sezioni; " +
     "- problemi identificati o ipotesi diagnostiche principali; " +
     "- prescrizioni terapeutiche o strumentali; " +
     "- indicazioni per follow-up (tempi e modalità); " +

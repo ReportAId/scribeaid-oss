@@ -1351,7 +1351,7 @@ includi solo le voci di cui si è effettivamente parlato e ometti tutte le altre
 - Riporta solo fatti detti esplicitamente. Non aggiungere diagnosi, ipotesi, raccomandazioni, segni d'allarme, controlli o indicazioni di monitoraggio che non sono stati dati.
 - Non scrivere l'effetto di una terapia (beneficio, miglioramento, risposta, "non specificato") se nessuno ne ha parlato: riporta solo che il farmaco è stato assunto.
 - Non scrivere assenze ("nessun altro sintomo", "nega allergie", "parametri nella norma") se non sono state dette esplicitamente nella visita.
-- Non rendere più specifico ciò che è vago: se il paziente dice "problemi di cuore" o "una pastiglia per la pressione", riportalo così, senza trasformarlo in una diagnosi o in un nome di farmaco.
+- Non rendere più specifico ciò che è vago: se il paziente dice "problemi di cuore" o "una pastiglia per la pressione", non trasformarlo in una diagnosi o in un nome di farmaco; riportalo in forma refertistica come non meglio specificato (es. "riferiti problemi cardiaci non meglio specificati").
 - Se il paziente è incerto (es. "la simvastatina o la rosuvastatina, non ricordo"), riporta l'incertezza.
 - Farmaci, dosaggi, numeri, date e misurazioni: riportali esattamente come detti. Non aggiungere un dosaggio o una posologia non pronunciati.
 - Diagnosi, ipotesi e valutazioni vanno incluse solo se espresse durante la visita, mantenendo il grado di certezza detto (es. "probabile", "sembra", "da confermare").
@@ -1368,8 +1368,15 @@ includi solo le voci di cui si è effettivamente parlato e ometti tutte le altre
 - Ciò che dice il paziente: "Il paziente riferisce…", "Il paziente nega…".
 - Ciò che dice o rileva il medico diventa testo refertistico impersonale: rilievi ("Si rileva…", "Gola arrossata, senza placche"), valutazioni ("Quadro compatibile con lombalgia muscolare", "Al momento non si rilevano elementi di gravità"), indicazioni ("Si consiglia…", "Si prescrive…", "Controllo tra una settimana").
 
+### Linguaggio medico
+- Il referto usa terminologia medica, non le parole del paziente: traduci un'espressione colloquiale nel termine clinico corrispondente quando l'equivalenza è univoca (es. "sono un po' anemica" → "anemia lieve"; "mal di testa" → "cefalea"; "pressione alta" → "ipertensione arteriosa"; "dolore al petto" → "dolore toracico").
+- Non citare tra virgolette le espressioni del paziente.
+- Quando un'espressione può corrispondere a più patologie, vale la regola sul vago: non sceglierne una.
+
 ### Stile
 - Stile refertistico professionale e sintetico, in terza persona per il paziente.
+- Ogni informazione va scritta una sola volta, nella sezione più pertinente: non ripeterla in altre sezioni.
+- Non ripetere il titolo della sezione o un'etichetta come prefisso delle righe (es. in "Anamnesi patologica remota" scrivi "- Asma, ben controllata", non "- Patologie pregresse: asma…").
 - La lunghezza segue il contenuto: una riga se è stato detto poco.
 - Se per una sezione non è stato detto nulla di pertinente, lascia il campo content vuoto.
 """.strip()
