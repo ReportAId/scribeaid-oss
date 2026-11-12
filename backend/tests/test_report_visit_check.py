@@ -35,7 +35,8 @@ class ReportFlowTest(unittest.TestCase):
             self.assertEqual(data["visit_check"]["verdict"], verdict)
             self.assertEqual(data["sections"], [])
             self.assertNotIn("is_medical", data)
-            mock_report.assert_not_called()
+            # The report runs alongside the check; a blocked check discards it.
+            mock_report.assert_called_once()
 
     def test_confirmed_request_skips_the_check(self) -> None:
         _, mock_check, mock_report = self._post(

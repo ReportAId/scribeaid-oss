@@ -56,9 +56,7 @@ def _make_structured_report(sections):
         sections=[
             MedicalReportSection(
                 id=s["id"],
-                title=s["title"],
                 content=s.get("content", ""),
-                order=s["order"],
             )
             for s in sections
         ]
@@ -315,6 +313,10 @@ class TestReportGeneration(unittest.TestCase):
             user_message = messages[1]["content"]
             self.assertIn("Paziente ansioso", user_message)
             self.assertIn("priorità sulla trascrizione", user_message)
+            # The model only writes id + content, so the prompt names each id.
+            system_message = messages[0]["content"]
+            for section in DEFAULT_TEMPLATE:
+                self.assertIn(f'id: "{section["id"]}"', system_message)
 
     def test_response_contains_report_json(self):
         """La risposta contiene un campo 'report' con JSON valido delle sezioni."""
