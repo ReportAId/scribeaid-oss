@@ -13,6 +13,14 @@ export class NotMedicalContentError extends Error {
   }
 }
 
+/** The server could not write the report; `message` is shown to the doctor. */
+export class ReportGenerationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ReportGenerationError";
+  }
+}
+
 /** The check was uncertain or failed: the doctor may confirm and go on. */
 export class VisitCheckWarningError extends Error {
   constructor(public readonly visitCheck: VisitCheck) {
@@ -49,6 +57,10 @@ export class ReportProvider implements IReportProvider {
       }),
     });
     if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      if (typeof body?.detail === "string") {
+        throw new ReportGenerationError(body.detail);
+      }
       throw new Error(`Failed to generate report: ${response.statusText}`);
     }
     const data = await response.json();

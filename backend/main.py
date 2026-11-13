@@ -13,6 +13,7 @@ from fastapi import (
     File,
     UploadFile,
     Form,
+    HTTPException,
     Response,
     WebSocket,
     WebSocketDisconnect,
@@ -499,6 +500,15 @@ def _responses_text(
         return ""
 
 
+class StructuredGenerationError(Exception):
+    """The provider call failed or its answer could not be parsed."""
+
+
+REPORT_GENERATION_FAILED_MESSAGE = (
+    "Non è stato possibile generare il referto. Riprova tra qualche istante."
+)
+
+
 def _structured_completion(
     client: OpenAI,
     model: str,
@@ -510,6 +520,7 @@ def _structured_completion(
     """
     Generate structured output using OpenAI's Responses API with Pydantic models.
     Uses the new responses.parse API as intended for GPT-5 and structured outputs.
+    Raises StructuredGenerationError when no answer can be obtained.
     """
     try:
         # Use the new Responses API with Pydantic model
@@ -586,13 +597,19 @@ def _structured_completion(
                         operation=operation_name,
                     )
 
-            # Return empty instance with default values for required fields
-            if response_model == StructuredMedicalReport:
-                return StructuredMedicalReport(sections=[])
-            return response_model()
+            raise StructuredGenerationError("Empty structured response")
 
         return parsed_response
 
+    except StructuredGenerationError:
+        _log_event(
+            logging.ERROR,
+            "structured_generation_failed",
+            error_type="EmptyResponse",
+            model=model,
+            operation=operation_name,
+        )
+        raise
     except Exception as e:
         _log_exception(
             "structured_generation_failed",
@@ -601,10 +618,7 @@ def _structured_completion(
             message_count=len(messages),
             operation=operation_name,
         )
-        # Return empty instance with default values for required fields
-        if response_model == StructuredMedicalReport:
-            return StructuredMedicalReport(sections=[])
-        return response_model()
+        raise StructuredGenerationError(type(e).__name__) from e
 
 
 def _responses_json(
@@ -1400,11 +1414,21 @@ TRASCRIZIONE DELLA VISITA:
                 # Kept for clients that only know the original yes/no check.
                 blocked["is_medical"] = False
             return blocked
+    if isinstance(report_error, StructuredGenerationError):
+        _log_event(
+            logging.ERROR,
+            "report_generation_completed",
+            model=_REPORT_MODEL,
+            status="failed",
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+        )
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, detail=REPORT_GENERATION_FAILED_MESSAGE
+        )
     if report_error is not None:
         raise report_error
 
-    # Convert Pydantic model to dict for processing
-    raw = structured_report.model_dump() if structured_report else {"sections": []}
+    raw = structured_report.model_dump()
 
     sections_payload = []
     if isinstance(raw, dict) and isinstance(raw.get("sections"), list):
