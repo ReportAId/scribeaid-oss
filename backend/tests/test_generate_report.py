@@ -11,8 +11,9 @@ Verifica:
 """
 
 import json
+import logging
 import unittest
-from unittest.mock import patch, call
+from unittest.mock import MagicMock, patch, call
 
 from fastapi.testclient import TestClient
 
@@ -366,6 +367,53 @@ class TestReportGenerationErrors(unittest.TestCase):
                 response = client.post("/report/generate", json=payload)
 
             self.assertEqual(response.status_code, 500)
+
+    def _generate_with_provider(self, parse):
+        """Runs the report through the real _structured_completion."""
+        provider = MagicMock()
+        provider.responses.parse.side_effect = parse
+        with patch("backend.main._client", return_value=provider), \
+             patch("backend.main.visit_guard.check_visit",
+                   return_value=VisitCheck("visit", "")), \
+             self.assertLogs("reportaid_backend", level=logging.INFO) as logs:
+            with TestClient(app) as client:
+                response = client.post("/report/generate", json={
+                    "transcriptionText": MEDICAL_TRANSCRIPTION,
+                    "customTemplate": DEFAULT_TEMPLATE,
+                })
+        return response, "\n".join(logs.output)
+
+    def test_provider_failure_is_a_502_not_an_empty_report(self):
+        """Errore del provider -> 502 con messaggio, nessun log di successo."""
+        response, logs = self._generate_with_provider(
+            RuntimeError("upstream down"))
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Non è stato possibile generare il referto",
+                      response.json()["detail"])
+        self.assertNotIn('status="success"', logs)
+        self.assertIn('event=report_generation_completed', logs)
+        self.assertIn('status="failed"', logs)
+        self.assertNotIn("upstream down", logs)
+        self.assertNotIn(MEDICAL_TRANSCRIPTION, logs)
+
+    def test_unparseable_answer_is_a_502(self):
+        """Risposta non interpretabile -> 502."""
+        answer = MagicMock(usage=None, output_parsed=None, output_text="")
+        response, logs = self._generate_with_provider(lambda **_: answer)
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('status="failed"', logs)
+
+    def test_empty_but_successful_answer_is_a_200(self):
+        """Nessun contenuto pertinente non è un errore: sezioni vuote, 200."""
+        answer = MagicMock(
+            usage=None, output_parsed=StructuredMedicalReport(sections=[]))
+        response, logs = self._generate_with_provider(lambda **_: answer)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(all(s["content"] == "" for s in response.json()["sections"]))
+        self.assertIn('status="success"', logs)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ function estimateReportSeconds(transcription: string) {
 }
 import {
   NotMedicalContentError,
+  ReportGenerationError,
   VisitCheckWarningError,
   clearAudioBackup,
   readAudioBackup,
@@ -76,6 +77,7 @@ export default function VisitRecording() {
     transcription: string;
     confirmed: boolean;
     empty: boolean;
+    message?: string;
   } | null>(null);
 
   // Lock edits when there is already a pending or existing report
@@ -112,6 +114,10 @@ export default function VisitRecording() {
                 transcription,
                 confirmed,
                 empty: !transcription.trim(),
+                message:
+                  error instanceof ReportGenerationError
+                    ? error.message
+                    : undefined,
               });
             }
           },
@@ -185,6 +191,7 @@ export default function VisitRecording() {
       />
       <ReportFailedModal
         empty={failure?.empty ?? false}
+        message={failure?.message}
         open={failure != null}
         onClose={() => setFailure(null)}
         onRetry={() => {
@@ -310,11 +317,13 @@ function NotMedicalModal({
 function ReportFailedModal({
   open,
   empty,
+  message,
   onClose,
   onRetry,
 }: {
   open: boolean;
   empty: boolean;
+  message?: string;
   onClose: () => void;
   onRetry: () => void;
 }) {
@@ -330,7 +339,7 @@ function ReportFailedModal({
           <DialogDescription>
             {empty
               ? "La registrazione non contiene parlato riconoscibile. Controlla che il microfono funzioni e registra di nuovo."
-              : "Si è verificato un errore di connessione o del server. La trascrizione è stata conservata: puoi riprovare senza registrare di nuovo."}
+              : `${message ?? "Si è verificato un errore di connessione o del server."} La trascrizione è stata conservata: puoi riprovare senza registrare di nuovo.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
