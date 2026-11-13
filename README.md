@@ -229,7 +229,7 @@ OPENAI_TRANSCRIPTION_MODEL=ReportAId/medwhisper-large-v3-ita-ct2
 With Docker, the service is behind an opt-in profile so the default stack stays light:
 
 ```bash
-make build-asr   # the ASR image is not published
+make build-asr   # or pull a released ghcr.io/reportaid/scribeaid-asr image
 TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 docker compose --profile local-asr up -d
 ```
 
