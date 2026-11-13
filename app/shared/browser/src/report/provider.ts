@@ -80,6 +80,21 @@ export class ReportProvider implements IReportProvider {
       throw new VisitCheckWarningError(visitCheck);
     }
 
-    return { ...data, visitCheck };
+    return toGeneratedReport(data, visitCheck);
   }
+}
+
+/** Maps the backend's `{ report, sections }` to the app's `{ content, sections }`. */
+function toGeneratedReport(
+  data: { report?: unknown; sections?: unknown },
+  visitCheck: VisitCheck | undefined,
+) {
+  if (!Array.isArray(data.sections)) {
+    throw new Error("Unexpected report response: sections is not a list");
+  }
+  return {
+    content: typeof data.report === "string" ? data.report : "",
+    sections: data.sections as ReportSection[],
+    visitCheck,
+  };
 }

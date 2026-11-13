@@ -23,7 +23,7 @@ export class ReportRepository implements IReportRepository {
       visitId: input.visitId,
       content: input.content,
       sections: input.sections,
-      templateId: null,
+      templateId: input.templateId,
       pdfUrl: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
