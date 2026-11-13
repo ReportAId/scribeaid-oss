@@ -24,10 +24,28 @@ test.afterEach(async ({ page }) => {
 test("should connect and disconnect from transcription service", async ({
   page,
 }) => {
+  // Stand in for the backend's /ws/transcribe socket (which streams to the
+  // speech-to-text provider): answer "stop" with the final transcription.
+  const received: string[] = [];
+  let closed = false;
+  await page.routeWebSocket("**/transcribe", (ws) => {
+    ws.onMessage((message) => {
+      const { type } = JSON.parse(message.toString());
+      received.push(type);
+      if (type === "stop") {
+        ws.send(JSON.stringify({ type: "final_transcription", text: "" }));
+      }
+    });
+    ws.onClose(() => {
+      closed = true;
+    });
+  });
+  // The WebSocket route is installed on navigation
+  await page.reload();
+
   const api = await getApiHandle(page);
-  // Start a new transcription session
+  // Start a new transcription session: resolves once the socket is open
   await page.evaluate((handle: Api) => handle.startTranscription(), api);
-  await page.waitForTimeout(500); // wait a bit to ensure transcription starts
 
   // Check status isTranscribing is true
   expect(
@@ -36,7 +54,10 @@ test("should connect and disconnect from transcription service", async ({
 
   // Stop the transcription session
   await page.evaluate((handle: Api) => handle.endTranscription(), api);
-  await page.waitForTimeout(500); // wait a bit to ensure transcription starts
+
+  // The stop request reached the server and the client closed the socket
+  await expect.poll(() => closed).toBe(true);
+  expect(received).toEqual(["stop"]);
 
   // Check status isTranscribing is false
   expect(

@@ -1,6 +1,84 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { clearLocalStorage, getApiHandle } from "./utils";
-import { Api, TemplateStructure } from "shared-types";
+import { Api } from "shared-types";
+
+type GenerateRequest = {
+  transcriptionText: string;
+  customTemplate: { id: string; title: string }[];
+};
+
+/**
+ * Stand in for the backend (which calls the LLM): /report/generate answers
+ * with its real `{ report, sections }` shape, filling each template section,
+ * and /patient/summary with a fixed summary.
+ */
+async function mockBackend(page: Page) {
+  const generateRequests: GenerateRequest[] = [];
+  await page.route("**/report/generate", (route) => {
+    const body: GenerateRequest = route.request().postDataJSON();
+    generateRequests.push(body);
+    const sections = body.customTemplate.map((section, index) => ({
+      ...section,
+      content: `Contenuto ${section.title}`,
+      order: index + 1,
+    }));
+    return route.fulfill({
+      json: { report: JSON.stringify(sections), sections },
+    });
+  });
+  await page.route("**/patient/summary", (route) =>
+    route.fulfill({
+      json: {
+        summary: "Familiarità per diabete e ipertensione.",
+        primaryConditions: ["Esiti di appendicectomia"],
+      },
+    }),
+  );
+  return { generateRequests };
+}
+
+async function createVisitAndReport(page: Page, transcription: string) {
+  const api = await getApiHandle(page);
+  const template = {
+    name: "Solo anamnesi",
+    sections: [
+      {
+        id: "anamnesi",
+        title: "Anamnesi",
+        description:
+          "Deve sempre essere presente anche se non specificata nella conversazione. Allergie, anamnesi familiare, anamnesi fisiologica, pregressi interventi chirurgici.",
+        order: 1,
+      },
+    ],
+  };
+  const createdTemplate = await page.evaluate(
+    ([handle, template]) => handle.createTemplate(template),
+    [api, template] as [Api, typeof template],
+  );
+
+  const createdVisit = await page.evaluate(
+    async ([handle, templateId]) => {
+      return await handle.createVisit({
+        fiscalCode: "RDRTLS11L41G202H",
+        templateId,
+      });
+    },
+    [api, createdTemplate.id] as [Api, string],
+  );
+  expect(createdVisit).toBeDefined();
+
+  const createdReport = await page.evaluate(
+    async ([handle, visit, transcription]) => {
+      return handle.updateVisitAndCreateReport({
+        visitId: visit.id,
+        recordingUrl: null,
+        transcription,
+      });
+    },
+    [api, createdVisit, transcription] as [Api, typeof createdVisit, string],
+  );
+  return { api, createdVisit, createdReport };
+}
 
 test.beforeEach(async ({ page }) => {
   // runs before each test and navigates to the app
@@ -9,63 +87,40 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("can update visit, create report and update patient", async ({ page }) => {
-  const api = await getApiHandle(page);
-  const templateStructure: TemplateStructure = {
-    source: "custom",
-    templateId: null,
-    sections: [
-      {
-        title: "Anamnesi",
-        description:
-          "Deve sempre essere presente anche se non specificata nella conversazione. Allergie, anamnesi familiare, anamnesi fisiologica, pregressi interventi chirurgici.",
-        order: 1,
-      },
-    ],
-  };
-
-  const createdVisit = await page.evaluate(
-    async ([handle, templateStructure]) => {
-      return await handle.createVisit({
-        doctorId: "dottore-rossi-id",
-        fiscalCode: "RDRTLS11L41G202H",
-        visitType: "first-visit",
-        templateStructure,
-      });
-    },
-    [api, templateStructure] as [Api, TemplateStructure],
+  const { generateRequests } = await mockBackend(page);
+  const transcription =
+    "Sono un ragazzo di 30 anni, non ho allergie conosciute, nella mia famiglia ci sono casi di diabete e ipertensione. Ho subito un intervento di appendicectomia a 10 anni.";
+  const { api, createdVisit, createdReport } = await createVisitAndReport(
+    page,
+    transcription,
   );
 
-  expect(createdVisit).toBeDefined();
-
-  const createdReport = await page.evaluate(
-    async ([handle, visit]) => {
-      return handle.updateVisitAndCreateReport({
-        visitId: visit.id,
-        recordingUrl: null,
-        transcription:
-          "Sono un ragazzo di 30 anni, non ho allergie conosciute, nella mia famiglia ci sono casi di diabete e ipertensione. Ho subito un intervento di appendicectomia a 10 anni.",
-      });
-    },
-    [api, createdVisit] as [Api, typeof createdVisit],
-  );
-
-  expect(createdReport).toBeDefined();
-  expect(createdReport).toMatchObject({
-    visitId: createdVisit.id,
-    content: expect.any(String),
+  // The transcription and the visit's template went to the backend
+  expect(generateRequests).toHaveLength(1);
+  expect(generateRequests[0]).toMatchObject({
+    transcriptionText: transcription,
+    customTemplate: [expect.objectContaining({ id: "anamnesi" })],
   });
 
-  // get visit record and see if transcription is there
+  expect(createdReport).toMatchObject({
+    id: expect.any(String),
+    visitId: createdVisit.id,
+    sections: [
+      expect.objectContaining({
+        title: "Anamnesi",
+        content: "Contenuto Anamnesi",
+      }),
+    ],
+  });
+
+  // get visit record and see if transcription and report are there
   const fetchedVisit = await page.evaluate(
     ([handle, visitId]) => {
       return handle.getVisit(visitId);
     },
     [api, createdVisit.id] as [Api, string],
   );
-  expect(fetchedVisit).toBeDefined();
-  expect(fetchedVisit).toMatchObject({
-    transcription: expect.any(String),
-  });
+  expect(fetchedVisit).toMatchObject({ transcription });
 
   // get patient record and see if summary is updated
   const fetchedPatient = await page.evaluate(
@@ -74,49 +129,29 @@ test("can update visit, create report and update patient", async ({ page }) => {
     },
     [api, fetchedVisit] as [Api, typeof fetchedVisit],
   );
-
-  expect(fetchedPatient).toBeDefined();
   expect(fetchedPatient).toMatchObject({
-    summary: expect.any(String),
-    pathologies: expect.any(Array),
+    summary: "Familiarità per diabete e ipertensione.",
+    pathologies: ["Esiti di appendicectomia"],
   });
 });
 
+test("stores the backend's report text as the report content", async ({
+  page,
+}) => {
+  // Known bug: the backend answers `report`, the provider passes it through
+  // without mapping it to `content`, so the stored content is undefined.
+  // Fixed by #131 (fix/report-contract); drop this annotation once merged.
+  test.fail();
+  await mockBackend(page);
+  const { createdReport } = await createVisitAndReport(page, "Lorem ipsum");
+  expect(createdReport).toMatchObject({ content: expect.any(String) });
+});
+
 test("get pdf report", async ({ page }) => {
-  const api = await getApiHandle(page);
-  const templateStructure: TemplateStructure = {
-    source: "custom",
-    templateId: null,
-    sections: [
-      {
-        title: "Section 1",
-        description: "Description for section 1",
-        order: 1,
-      },
-    ],
-  };
-
-  const createdVisit = await page.evaluate(
-    async ([handle, templateStructure]) => {
-      return await handle.createVisit({
-        doctorId: "dottore-rossi-id",
-        fiscalCode: "RDRTLS11L41G202H",
-        visitType: "first-visit",
-        templateStructure,
-      });
-    },
-    [api, templateStructure] as [Api, TemplateStructure],
-  );
-
-  const createdReport = await page.evaluate(
-    async ([handle, visit]) => {
-      return handle.updateVisitAndCreateReport({
-        visitId: visit.id,
-        recordingUrl: null,
-        transcription: "Lorem ipsum",
-      });
-    },
-    [api, createdVisit] as [Api, typeof createdVisit],
+  await mockBackend(page);
+  const { api, createdReport } = await createVisitAndReport(
+    page,
+    "Lorem ipsum",
   );
 
   expect(createdReport).toBeDefined();

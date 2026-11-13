@@ -69,9 +69,18 @@ test("can get patient summary from storage", async ({ page }) => {
     fiscalCode: "RSSMRA85M01H501U",
     name: "Mario",
     surname: "Rossi",
+  };
+  const stored = {
     summary: "Patient summary from storage",
     pathologies: ["Hypertension", "Diabetes"],
   };
+
+  // A stored summary must be returned as is, without asking the backend
+  let backendCalls = 0;
+  await page.route("**/patient/summary", (route) => {
+    backendCalls += 1;
+    return route.abort();
+  });
 
   // Create a new patient
   const createdPatient = await page.evaluate(
@@ -79,6 +88,16 @@ test("can get patient summary from storage", async ({ page }) => {
       return api.createPatient(newPatient);
     },
     [api, newPatient] as [Api, typeof newPatient],
+  );
+
+  // A summary is only ever saved after a report, so seed it in storage
+  await page.evaluate(
+    ([id, stored]) => {
+      const patients = JSON.parse(localStorage.getItem("patientsList")!);
+      for (const p of patients) if (p.id === id) Object.assign(p, stored);
+      localStorage.setItem("patientsList", JSON.stringify(patients));
+    },
+    [createdPatient.id, stored] as [string, typeof stored],
   );
 
   // Call getPatientSummary
@@ -89,11 +108,8 @@ test("can get patient summary from storage", async ({ page }) => {
     [api, createdPatient] as [Api, typeof createdPatient],
   );
 
-  expect(patientSummary).toBeDefined();
-  expect(patientSummary).toMatchObject({
-    summary: newPatient.summary,
-    pathologies: newPatient.pathologies,
-  });
+  expect(patientSummary).toEqual(stored);
+  expect(backendCalls).toBe(0);
 });
 
 test("can get patient summary from processor", async ({ page }) => {
@@ -104,6 +120,18 @@ test("can get patient summary from processor", async ({ page }) => {
     surname: "Rossi",
   };
 
+  // Stand in for the backend (which calls the LLM) with its response shape
+  let requestBody: { patient: { name: string } } | null = null;
+  await page.route("**/patient/summary", (route) => {
+    requestBody = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        summary: "Paziente iperteso in terapia.",
+        primaryConditions: ["Ipertensione arteriosa"],
+      },
+    });
+  });
+
   // Create a new patient
   const createdPatient = await page.evaluate(
     ([api, newPatient]) => {
@@ -113,7 +141,6 @@ test("can get patient summary from processor", async ({ page }) => {
   );
 
   // Call getPatientSummary
-  test.setTimeout(10_000); // increase timeout for this test as it may take longer
   const patientSummary = await page.evaluate(
     ([api, createdPatient]) => {
       return api.getPatientSummary(createdPatient.id, []);
@@ -121,10 +148,10 @@ test("can get patient summary from processor", async ({ page }) => {
     [api, createdPatient] as [Api, typeof createdPatient],
   );
 
-  expect(patientSummary).toBeDefined();
-  expect(patientSummary).toMatchObject({
-    summary: expect.any(String),
-    pathologies: expect.any(Array),
+  expect(requestBody).toMatchObject({ patient: { name: "Mario Rossi" } });
+  expect(patientSummary).toEqual({
+    summary: "Paziente iperteso in terapia.",
+    pathologies: ["Ipertensione arteriosa"],
   });
 });
 
