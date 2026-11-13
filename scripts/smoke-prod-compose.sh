@@ -8,6 +8,8 @@ ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT_DIR"
 
 export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-scribeaid-prod-smoke}
+# A fresh cookie secret per run, so none is committed (32 random bytes, base64url).
+export OAUTH2_PROXY_COOKIE_SECRET=${OAUTH2_PROXY_COOKIE_SECRET:-$(openssl rand -base64 32 | tr -- '+/' '-_')}
 compose=(docker compose --env-file docker/test/prod-test.env
   -f docker-compose.prod.yml -f docker/test/compose.prod-test.yml)
 base=http://localhost:18080
