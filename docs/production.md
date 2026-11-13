@@ -52,10 +52,13 @@ and `migrate` `exited (0)`.
 `SCRIBEAID_PUBLIC_URL=https://<your domain>` and, if port 80 is taken, `SCRIBEAID_HTTP_PORT`.
 Forward all traffic, including WebSocket upgrades on `/ws`, to that port.
 
-**On-premise transcription**: set `COMPOSE_PROFILES=asr` and
-`TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1` in `.env`. The first start downloads the
-model (~1.5 GB) into the `asr-models` volume; see [asr/README.md](../asr/README.md) and
-[requirements.md](requirements.md). If no ASR image is published for your version, build it with
+**On-premise transcription (optional)**: by default ScribeAId sends audio to a hosted
+speech-to-text API. To keep it on the host instead, run the optional `asr/` server with
+[MedWhisper](../README.md#medwhisper-a-separate-open-source-model), a separate open-source model:
+set `COMPOSE_PROFILES=asr` and `TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1` in `.env`.
+The first start downloads the model (~3 GB on disk) into the `asr-models` volume. It needs much
+more hardware than ScribeAId itself; see [requirements.md](requirements.md#optional-self-hosted-speech-to-text)
+and [asr/README.md](../asr/README.md). If no ASR image is published for your version, build it with
 `make build-asr` and set `SCRIBEAID_ASR_IMAGE=scribeaid-asr:local`.
 
 ## Upgrade
