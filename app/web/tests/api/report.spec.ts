@@ -138,10 +138,6 @@ test("can update visit, create report and update patient", async ({ page }) => {
 test("stores the backend's report text as the report content", async ({
   page,
 }) => {
-  // Known bug: the backend answers `report`, the provider passes it through
-  // without mapping it to `content`, so the stored content is undefined.
-  // Fixed by #131 (fix/report-contract); drop this annotation once merged.
-  test.fail();
   await mockBackend(page);
   const { createdReport } = await createVisitAndReport(page, "Lorem ipsum");
   expect(createdReport).toMatchObject({ content: expect.any(String) });
