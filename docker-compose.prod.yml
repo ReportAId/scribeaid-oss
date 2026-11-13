@@ -42,7 +42,7 @@ services:
     logging: *logging
 
   oauth2-proxy:
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.0-alpine
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.0-alpine # gitleaks:allow (image tag, not a key)
     restart: unless-stopped
     environment:
       OAUTH2_PROXY_PROVIDER: oidc
