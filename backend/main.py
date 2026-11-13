@@ -3,6 +3,7 @@ import os
 import time
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Dict, List, Optional, Set
 
@@ -243,8 +244,6 @@ class MedicalReportSection(BaseModel):
     id: str = Field(
         description="Unique identifier for the section, must match exactly the id from the template"
     )
-    title: str = Field(description="Display title of the section")
-    order: int = Field(description="Display order of the section", ge=1, le=10)
     content: str = Field(description="Medical content for this section. Leave empty string if no relevant info found.")
 
 
@@ -589,19 +588,7 @@ def _structured_completion(
 
             # Return empty instance with default values for required fields
             if response_model == StructuredMedicalReport:
-                from main import REPORT_SECTION_TEMPLATES
-
-                default_sections = [
-                    MedicalReportSection(
-                        id=section["id"],
-                        title=section["title"],
-                        order=section["order"],
-                        content="",
-                    )
-                    for section in REPORT_SECTION_TEMPLATES
-                ]
-                logger.info(f"Returning fallback empty sections due to parsing issue")
-                return StructuredMedicalReport(sections=default_sections)
+                return StructuredMedicalReport(sections=[])
             return response_model()
 
         return parsed_response
@@ -616,19 +603,7 @@ def _structured_completion(
         )
         # Return empty instance with default values for required fields
         if response_model == StructuredMedicalReport:
-            # Create default sections to satisfy the min_length requirement
-            from main import REPORT_SECTION_TEMPLATES
-
-            default_sections = [
-                MedicalReportSection(
-                    id=section["id"],
-                    title=section["title"],
-                    order=section["order"],
-                    content="",
-                )
-                for section in REPORT_SECTION_TEMPLATES
-            ]
-            return StructuredMedicalReport(sections=default_sections)
+            return StructuredMedicalReport(sections=[])
         return response_model()
 
 
@@ -1274,44 +1249,17 @@ def generate_report(req: ReportRequest) -> Dict[str, Any]:
         section_count=len(req.customTemplate),
     )
 
-    visit_check = None
-    if not req.confirmed:
-        visit_check = visit_guard.check_visit(
-            client, _VISIT_CHECK_MODEL, req.transcriptionText
+    # The visit check runs alongside the report so it adds no latency; the
+    # report is discarded if the check blocks it.
+    pool = ThreadPoolExecutor(max_workers=1)
+    visit_future = (
+        None
+        if req.confirmed
+        else pool.submit(
+            visit_guard.check_visit, client, _VISIT_CHECK_MODEL, req.transcriptionText
         )
-        if visit_check.usage:
-            _log_operation_cost(
-                "Check Rilevanza Medica",
-                _VISIT_CHECK_MODEL,
-                _calculate_text_cost(
-                    _VISIT_CHECK_MODEL,
-                    visit_check.usage.prompt_tokens,
-                    visit_check.usage.completion_tokens,
-                ),
-                {"Input tokens": visit_check.usage.prompt_tokens},
-            )
-        _log_event(
-            logging.INFO,
-            "visit_check_completed",
-            status=visit_check.verdict,
-            error_type=visit_check.error,
-        )
-        if visit_check.verdict in (
-            visit_guard.NOT_VISIT,
-            visit_guard.UNCERTAIN,
-            visit_guard.CHECK_FAILED,
-        ):
-            blocked = {
-                "report": "",
-                "sections": [],
-                "visit_check": visit_check.to_dict(),
-                "message": visit_check.reason,
-            }
-            if visit_check.verdict == visit_guard.NOT_VISIT:
-                # Kept for clients that only know the original yes/no check.
-                blocked["is_medical"] = False
-            return blocked
-
+    )
+    pool.shutdown(wait=False)
 
     template_sections = req.customTemplate
 
@@ -1332,7 +1280,7 @@ DESCRIZIONE DETTAGLIATA DI OGNI SEZIONE:
         section_title = section.get("title") or section["id"]
         section_desc = section.get("description") or ""
         section_descriptions += f"""
---- SEZIONE {idx}/{num_sections}: {section_title} ---
+--- SEZIONE {idx}/{num_sections}: {section_title} (id: "{section['id']}") ---
 DESCRIPTION START:
 {section_desc}
 DESCRIPTION END:
@@ -1345,7 +1293,7 @@ Ogni informazione deve essere stata detta durante la visita o scritta nelle note
 Un'informazione mancante è accettabile; un'informazione inventata o dedotta è un errore grave.
 
 ### Struttura del referto
-Il referto è composto dalle seguenti sezioni:
+Il referto è composto dalle seguenti sezioni (nell'output usa per ciascuna esattamente l'id indicato):
 {section_descriptions}
 Le descrizioni indicano COSA PUÒ andare in ciascuna sezione, non una lista da completare:
 includi solo le voci di cui si è effettivamente parlato e ometti tutte le altre, senza scrivere che mancano.
@@ -1401,17 +1349,59 @@ TRASCRIZIONE DELLA VISITA:
     # GPT-5 needs more tokens for structured JSON output with content
     max_tokens = 10000
 
-    structured_report = _structured_completion(
-        client,
-        _REPORT_MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content},
-        ],
-        response_model=StructuredMedicalReport,
-        max_output_tokens=max_tokens,
-        operation_name="Generazione Report Strutturato",
-    )
+    report_error: Optional[Exception] = None
+    try:
+        structured_report = _structured_completion(
+            client,
+            _REPORT_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ],
+            response_model=StructuredMedicalReport,
+            max_output_tokens=max_tokens,
+            operation_name="Generazione Report Strutturato",
+        )
+    except Exception as exc:  # only matters if the visit check lets it through
+        structured_report, report_error = None, exc
+
+    visit_check = None
+    if visit_future is not None:
+        visit_check = visit_future.result()
+        if visit_check.usage:
+            _log_operation_cost(
+                "Check Rilevanza Medica",
+                _VISIT_CHECK_MODEL,
+                _calculate_text_cost(
+                    _VISIT_CHECK_MODEL,
+                    visit_check.usage.prompt_tokens,
+                    visit_check.usage.completion_tokens,
+                ),
+                {"Input tokens": visit_check.usage.prompt_tokens},
+            )
+        _log_event(
+            logging.INFO,
+            "visit_check_completed",
+            status=visit_check.verdict,
+            error_type=visit_check.error,
+        )
+        if visit_check.verdict in (
+            visit_guard.NOT_VISIT,
+            visit_guard.UNCERTAIN,
+            visit_guard.CHECK_FAILED,
+        ):
+            blocked = {
+                "report": "",
+                "sections": [],
+                "visit_check": visit_check.to_dict(),
+                "message": visit_check.reason,
+            }
+            if visit_check.verdict == visit_guard.NOT_VISIT:
+                # Kept for clients that only know the original yes/no check.
+                blocked["is_medical"] = False
+            return blocked
+    if report_error is not None:
+        raise report_error
 
     # Convert Pydantic model to dict for processing
     raw = structured_report.model_dump() if structured_report else {"sections": []}
@@ -1420,63 +1410,23 @@ TRASCRIZIONE DELLA VISITA:
     if isinstance(raw, dict) and isinstance(raw.get("sections"), list):
         sections_payload = raw["sections"]  # type: ignore[assignment]
 
-    normalized_entries: List[Dict[str, Any]] = []
+    content_by_id: Dict[str, str] = {}
     for item in sections_payload:
-        if not isinstance(item, dict):
-            continue
-        entry_id = str(item.get("id", "")).strip()
-        if not entry_id:
-            continue
-        normalized_entries.append(
-            {
-                "id": entry_id,
-                "title": str(item.get("title") or entry_id),
-                "description": str(item.get("description") or ""),
-                "content": str(item.get("content") or ""),
-                "order": item.get("order")
-                if isinstance(item.get("order"), int)
-                else None,
-            }
-        )
-
-    normalized_map_by_id = {entry["id"]: entry for entry in normalized_entries}
-    normalized_map_by_title: Dict[str, Dict[str, Any]] = {}
-    for entry in normalized_entries:
-        title_key = str(entry.get("title") or entry["id"]).strip().lower()
-        if title_key and title_key not in normalized_map_by_title:
-            normalized_map_by_title[title_key] = entry
+        if isinstance(item, dict):
+            entry_id = str(item.get("id", "")).strip()
+            if entry_id and entry_id not in content_by_id:
+                content_by_id[entry_id] = str(item.get("content") or "").strip()
 
     final_sections: List[Dict[str, Any]] = []
-
     for index, template in enumerate(template_sections, start=1):
-        template_id = str(template.get("id") or "").strip()
-        template_title = str(template.get("title") or template_id)
-
-        payload = normalized_map_by_id.get(template_id)
-        if not payload:
-            payload = normalized_map_by_title.get(template_title.strip().lower())
-
         section_data = dict(template)
         section_data.setdefault("description", "")
-
-        if payload:
-            section_data["title"] = str(payload.get("title") or template_title)
-            section_data["content"] = str(payload.get("content") or "").strip()
-            payload_order = payload.get("order")
-        else:
-            section_data["title"] = template_title
-            section_data["content"] = ""
-            payload_order = None
-
-        template_order = template.get("order")
-        section_data["order"] = (
-            template_order
-            if isinstance(template_order, int)
-            else payload_order
-            if isinstance(payload_order, int)
-            else index
+        section_data["title"] = str(template.get("title") or template.get("id") or "")
+        section_data["content"] = content_by_id.get(
+            str(template.get("id") or "").strip(), ""
         )
-
+        if not isinstance(template.get("order"), int):
+            section_data["order"] = index
         final_sections.append(section_data)
 
     final_sections.sort(key=lambda section: section.get("order") or 0)
