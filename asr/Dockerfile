@@ -26,5 +26,5 @@ USER 1000
 EXPOSE 8000
 
 # Weights are downloaded on first start; mount a volume on HF_HOME to keep them
-# across restarts rather than re-fetching ~1.5 GB every time.
+# across restarts rather than re-fetching ~3 GB every time.
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

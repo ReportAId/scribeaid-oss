@@ -19,8 +19,9 @@ uv sync
 uv run uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-The first start downloads the model from Hugging Face (~1.5 GB for the CT2 build) and loads
-`NUMBER_OF_MODELS` copies into memory before serving.
+The first start downloads the model from Hugging Face (~3 GB on disk for the CT2 build) and loads
+`NUMBER_OF_MODELS` copies into memory before serving (~3 GB of RAM each on CPU; see
+[requirements](../docs/requirements.md)).
 
 Then point the backend at it:
 

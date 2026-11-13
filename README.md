@@ -32,8 +32,9 @@ on your premises or in your own cloud. Each AI step is a setting, not a dependen
 See [Data sovereignty](#data-sovereignty).
 
 **Near real-time.** Audio streams to the backend in chunks over a websocket and comes back as text
-while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
-so the transcript is ready when the consultation ends rather than minutes later.
+while the visit is still going on. MedWhisper transcribes a recording in 40–70% of its duration on a
+4-core CPU; for live transcription during the visit, plan a GPU. See
+[requirements](docs/requirements.md).
 
 **Open source throughout.** Every component here is open: the code under AGPL-3.0, and the speech
 recognition model published openly on Hugging Face under the same licence rather than hidden
@@ -91,7 +92,7 @@ an Italian speech recognition model fine-tuned for clinical language:
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Base model        | `openai/whisper-large-v3-turbo` (0.8B parameters)                                                                                      |
 | Word Error Rate   | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction                                  |
-| Throughput        | 50–70% of input duration on CPU, so near real-time                                                                                     |
+| Throughput        | 40–70% of input duration on a 4-core CPU; live chunks need a GPU, see [requirements](docs/requirements.md)                             |
 | Licence           | AGPL-3.0, the same as this repository                                                                                                  |
 | CTranslate2 build | [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2), ~2× faster via faster-whisper |
 
@@ -110,6 +111,9 @@ your own infrastructure. See [Running transcription locally](#running-transcript
 | `docs`         | Architecture, deployment, Docker and privacy documentation |
 
 ## Requirements
+
+CPU, RAM, GPU, disk and supported platforms for running ScribeAId are in
+**[docs/requirements.md](docs/requirements.md)**. To develop it you need:
 
 - [Node.js 24](https://nodejs.org/en/download/)
 - [pnpm 10](https://pnpm.io/installation) — workspace management
@@ -217,7 +221,7 @@ make dev-local
 ```
 
 That runs the ASR service, the backend pointed at it, and the web app together. The first start
-downloads the model (~1.5 GB) and loads it into memory before serving.
+downloads the model (~3 GB) and loads it into memory before serving.
 
 To wire it up by hand, or to use a different OpenAI-compatible server:
 

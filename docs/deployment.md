@@ -5,6 +5,8 @@ How to run ScribeAId for real users. For how it works inside see
 
 ## What you need
 
+Sizing (CPU, RAM, GPU, disk) and supported platforms are in [requirements.md](requirements.md).
+
 - The images `ghcr.io/reportaid/scribeaid-web:<tag>` (static, port 3000) and
   `ghcr.io/reportaid/scribeaid-backend:<tag>` (port 8000). Pin a `sha-<commit>` tag; use the same
   tag for both.
