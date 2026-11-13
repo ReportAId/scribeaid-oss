@@ -27,7 +27,11 @@ if __package__:
     from .api import router as api_v1_router
     from .api_contracts import install_api_error_handlers
     from .auth import AuthMode, AuthSettings
-    from .identity import CurrentIdentity, get_current_identity
+    from .identity import (
+        CurrentIdentity,
+        get_current_identity,
+        require_identity_when_enabled,
+    )
     from .persistence import configure_persistence
     from .readiness import readiness_registry
     from . import visit_guard
@@ -35,7 +39,11 @@ else:
     from api import router as api_v1_router
     from api_contracts import install_api_error_handlers
     from auth import AuthMode, AuthSettings
-    from identity import CurrentIdentity, get_current_identity
+    from identity import (
+        CurrentIdentity,
+        get_current_identity,
+        require_identity_when_enabled,
+    )
     from persistence import configure_persistence
     from readiness import readiness_registry
     import visit_guard
@@ -63,6 +71,7 @@ app = FastAPI(
     version="0.1.0",
     root_path=os.getenv("API_PREFIX", ""),
     lifespan=lifespan,
+    dependencies=[Depends(require_identity_when_enabled)],
 )
 install_api_error_handlers(app)
 app.include_router(api_v1_router)
