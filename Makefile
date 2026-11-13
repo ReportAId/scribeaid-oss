@@ -9,11 +9,14 @@ ASR_PORT     ?= 8000
 API_URL       ?=
 WEBSOCKET_URL ?=
 
+# The backend and the ASR service read the root .env when it exists.
+ENV_FILE = $(if $(wildcard .env),--env-file ../.env)
+
 IMAGE_REGISTRY ?= ghcr.io/reportaid
 VERSION        ?= latest
 WEB_BUILD_ARGS = $(if $(API_URL),--build-arg API_URL=$(API_URL)) $(if $(WEBSOCKET_URL),--build-arg WEBSOCKET_URL=$(WEBSOCKET_URL))
 
-.PHONY: help install build-shared dev dev-local dev-backend dev-backend-local dev-asr \
+.PHONY: help install deps-web build-shared dev dev-local dev-backend dev-backend-local dev-asr \
         dev-web dev-desktop lint typecheck format test test-backend test-asr test-web \
         build build-web build-backend build-asr up down logs smoke-compose clean
 
@@ -26,10 +29,12 @@ help: ## Show this help
 # ---------------------------------------------------------------------------
 # Setup
 # ---------------------------------------------------------------------------
-install: ## Install all dependencies and build the shared packages
-	cd app && pnpm install && pnpm build:shared
+install: deps-web ## Install all dependencies and build the shared packages
 	cd backend && uv sync
 	cd asr && uv sync
+
+deps-web: ## Install the pnpm workspace and build the shared packages
+	cd app && pnpm install --frozen-lockfile && pnpm build:shared
 
 build-shared: ## Build the shared workspace packages (web/desktop depend on their .d.ts)
 	cd app && pnpm build:shared
@@ -43,20 +48,20 @@ dev: ## Run backend and web app together (transcription via OpenAI)
 dev-local: ## Run the full stack with self-hosted transcription
 	@$(MAKE) -j3 dev-asr dev-backend-local dev-web
 
-dev-backend: ## Run the FastAPI backend with reload
-	cd backend && uv run uvicorn main:app --host 0.0.0.0 --port $(BACKEND_PORT) --reload
+dev-backend: ## Run the FastAPI backend with reload (uv run syncs its dependencies)
+	cd backend && uv run $(ENV_FILE) uvicorn main:app --host 0.0.0.0 --port $(BACKEND_PORT) --reload
 
 dev-backend-local: ## Run the backend with transcription pointed at the local ASR service
 	cd backend && TRANSCRIPTION_BASE_URL=http://localhost:$(ASR_PORT)/v1 \
-		uv run uvicorn main:app --host 0.0.0.0 --port $(BACKEND_PORT) --reload
+		uv run $(ENV_FILE) uvicorn main:app --host 0.0.0.0 --port $(BACKEND_PORT) --reload
 
 dev-asr: ## Run the self-hosted speech-to-text service (downloads the model on first start)
-	cd asr && uv run uvicorn main:app --host 0.0.0.0 --port $(ASR_PORT)
+	cd asr && uv run $(ENV_FILE) uvicorn main:app --host 0.0.0.0 --port $(ASR_PORT)
 
-dev-web: ## Run the web app dev server
-	cd app && pnpm --filter web dev
+dev-web: deps-web ## Run the web app dev server
+	cd app && DEV_BACKEND_URL=http://localhost:$(BACKEND_PORT) pnpm --filter web dev --port $(WEB_PORT)
 
-dev-desktop: ## Run the Electron desktop shell
+dev-desktop: deps-web ## Run the Electron desktop shell
 	cd app && pnpm --filter desktop dev
 
 # ---------------------------------------------------------------------------
