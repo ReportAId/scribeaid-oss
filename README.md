@@ -248,7 +248,11 @@ at; leave both unset and everything goes to OpenAI.
 
 ## Deployment
 
-**For real users** you need the two published images (`ghcr.io/reportaid/scribeaid-web` and
+**For real users on one server**, [docs/production.md](docs/production.md) runs the published
+images with HTTPS, login through your identity provider and PostgreSQL: copy
+`.env.production.example` to `.env`, fill it in, and start `docker-compose.prod.yml`.
+
+**On other platforms** you need the two published images (`ghcr.io/reportaid/scribeaid-web` and
 `-backend`), a PostgreSQL database, a login proxy (for example oauth2-proxy) in front of the
 backend, and an LLM provider. **[docs/deployment.md](docs/deployment.md)** walks through the
 database and migrations, login and identity headers, routing, every configuration variable, the
