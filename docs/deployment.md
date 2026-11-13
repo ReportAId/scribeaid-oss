@@ -2,6 +2,8 @@
 
 How to run ScribeAId for real users. For how it works inside see
 [architecture.md](architecture.md); to try it locally see [docker.md](docker.md).
+For a single server with Docker Compose, follow [production.md](production.md): it sets up
+everything below from one `.env` file.
 
 ## What you need
 

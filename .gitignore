@@ -49,6 +49,7 @@ result.json
 .env
 .env.*
 !.env.example
+!.env.production.example
 !.env.template
 *.pem
 *.p12

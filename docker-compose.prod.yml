@@ -1,0 +1,190 @@
+# Production stack: HTTPS, login through your identity provider, PostgreSQL.
+# Configure everything in .env (start from .env.production.example), then:
+#   docker compose -f docker-compose.prod.yml up -d
+# See docs/production.md.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+x-database-url: &database-url postgresql+psycopg://scribeaid:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@scribeaid-postgres:5432/scribeaid
+
+services:
+  # The only service with published ports: TLS, login check and routing.
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "${SCRIBEAID_HTTP_PORT:-80}:80"
+      - "${SCRIBEAID_HTTPS_PORT:-443}:443"
+      - "${SCRIBEAID_HTTPS_PORT:-443}:443/udp"
+    environment:
+      SCRIBEAID_DOMAIN: ${SCRIBEAID_DOMAIN:?set SCRIBEAID_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      oauth2-proxy:
+        condition: service_healthy
+      scribeaid-web:
+        condition: service_healthy
+      scribeaid-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.0-alpine # gitleaks:allow (image tag, not a key)
+    restart: unless-stopped
+    environment:
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?set OIDC_ISSUER_URL in .env}
+      OAUTH2_PROXY_CLIENT_ID: ${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in .env}
+      OAUTH2_PROXY_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in .env}
+      OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_PROXY_COOKIE_SECRET:?set OAUTH2_PROXY_COOKIE_SECRET in .env}
+      OAUTH2_PROXY_COOKIE_SECURE: ${OAUTH2_PROXY_COOKIE_SECURE:-true}
+      OAUTH2_PROXY_EMAIL_DOMAINS: ${OIDC_EMAIL_DOMAINS:?set OIDC_EMAIL_DOMAINS in .env}
+      OAUTH2_PROXY_REDIRECT_URL: ${SCRIBEAID_PUBLIC_URL:-}/oauth2/callback
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      # Don't ask users to grant consent again at every login.
+      OAUTH2_PROXY_APPROVAL_PROMPT: auto
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+      OAUTH2_PROXY_UPSTREAMS: static://202
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:4180/ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
+  scribeaid-web:
+    image: ${SCRIBEAID_WEB_IMAGE:-ghcr.io/reportaid/scribeaid-web:${SCRIBEAID_VERSION:?set SCRIBEAID_VERSION in .env}}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Rome}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://localhost:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  # Applies database migrations once, before the backend starts.
+  migrate:
+    image: ${SCRIBEAID_BACKEND_IMAGE:-ghcr.io/reportaid/scribeaid-backend:${SCRIBEAID_VERSION:?set SCRIBEAID_VERSION in .env}}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      STORAGE_MODE: postgres
+      DATABASE_URL: *database-url
+    depends_on:
+      scribeaid-postgres:
+        condition: service_healthy
+    logging: *logging
+
+  scribeaid-backend:
+    image: ${SCRIBEAID_BACKEND_IMAGE:-ghcr.io/reportaid/scribeaid-backend:${SCRIBEAID_VERSION:?set SCRIBEAID_VERSION in .env}}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Rome}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_REPORT_MODEL: ${OPENAI_REPORT_MODEL:-}
+      OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-}
+      OPENAI_VISIT_CHECK_MODEL: ${OPENAI_VISIT_CHECK_MODEL:-}
+      OPENAI_AGENT_MODEL: ${OPENAI_AGENT_MODEL:-}
+      OPENAI_GUIDELINES_MODEL: ${OPENAI_GUIDELINES_MODEL:-}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-}
+      TRANSCRIPTION_BASE_URL: ${TRANSCRIPTION_BASE_URL:-}
+      TRANSCRIPTION_API_KEY: ${TRANSCRIPTION_API_KEY:-}
+      # Same origin behind Caddy: no prefix, no CORS.
+      API_PREFIX: ""
+      CORS_ALLOW_ORIGINS: ""
+      STORAGE_MODE: postgres
+      DATABASE_URL: *database-url
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-5}
+      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-10}
+      DATABASE_POOL_TIMEOUT_SECONDS: ${DATABASE_POOL_TIMEOUT_SECONDS:-30}
+      DATABASE_CONNECT_TIMEOUT_SECONDS: ${DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
+      # Identity comes from the headers Caddy copies from oauth2-proxy
+      # (docker/Caddyfile); the issuer is part of every stored identity.
+      AUTH_MODE: trusted_proxy
+      AUTH_ISSUER: ${OIDC_ISSUER_URL:?set OIDC_ISSUER_URL in .env}
+      AUTH_SUBJECT_HEADER: X-Auth-Request-User
+      AUTH_EMAIL_HEADER: X-Auth-Request-Email
+      AUTH_NAME_HEADER: X-Auth-Request-Preferred-Username
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      scribeaid-postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  # Holds all clinical data: back up the scribeaid-postgres-data volume.
+  scribeaid-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: scribeaid
+      POSTGRES_USER: scribeaid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - scribeaid-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scribeaid -d scribeaid"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  # Optional on-premise speech-to-text: COMPOSE_PROFILES=asr and
+  # TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1 in .env.
+  scribeaid-asr:
+    image: ${SCRIBEAID_ASR_IMAGE:-ghcr.io/reportaid/scribeaid-asr:${SCRIBEAID_VERSION:?set SCRIBEAID_VERSION in .env}}
+    profiles: ["asr"]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Rome}
+      WHISPER_MODEL: ${WHISPER_MODEL:-ReportAId/medwhisper-large-v3-ita-ct2}
+      NUMBER_OF_MODELS: ${NUMBER_OF_MODELS:-2}
+    volumes:
+      # The image's HOME, which holds the Hugging Face cache (HF_HOME).
+      - asr-models:/home/app
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:
+  scribeaid-postgres-data:
+  asr-models:
