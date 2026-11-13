@@ -318,19 +318,18 @@ def _default_report_sections() -> List[Dict[str, Any]]:
     ]
 
 
+# Empty values count as unset, so Compose can pass every variable as ${VAR:-}.
 _OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY")
 # Point report generation at a different OpenAI-compatible endpoint — e.g. an
 # EU-resident gateway — without touching the code. See "Data sovereignty" in the
 # README.
 _OPENAI_BASE_URL: Optional[str] = os.getenv("OPENAI_BASE_URL") or None
-_DEFAULT_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1")
-_REPORT_MODEL: str = os.getenv("OPENAI_REPORT_MODEL", "gpt-5")
-_TRANSCRIPTION_MODEL: str = os.getenv(
-    "OPENAI_TRANSCRIPTION_MODEL", "gpt-transcribe"
-)
+_DEFAULT_MODEL: str = os.getenv("OPENAI_MODEL") or "gpt-4.1"
+_REPORT_MODEL: str = os.getenv("OPENAI_REPORT_MODEL") or "gpt-5"
+_TRANSCRIPTION_MODEL: str = os.getenv("OPENAI_TRANSCRIPTION_MODEL") or "gpt-transcribe"
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
 _REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT") or "low"
-_VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL", "gpt-4.1-mini")
+_VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL") or "gpt-4.1-mini"
 
 # Speech-to-text can be pointed at any server exposing an OpenAI-compatible
 # /v1/audio/transcriptions endpoint — for instance a local deployment of
@@ -1709,7 +1708,7 @@ def agent_fill(req: AgentFillRequest) -> Dict[str, Any]:
 
     plan_text = _responses_text(
         client,
-        os.getenv("OPENAI_AGENT_MODEL", _DEFAULT_MODEL),
+        os.getenv("OPENAI_AGENT_MODEL") or _DEFAULT_MODEL,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
