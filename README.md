@@ -13,6 +13,12 @@ generates a structured medical report that the clinician reviews and edits befor
 It adapts to how you want to run it: install it on your own infrastructure, and connect it to the
 speech-to-text and language models you choose — in the cloud or on your own hardware.
 
+**ScribeAId and MedWhisper are two different things.** ScribeAId is the application in this
+repository. [MedWhisper](#medwhisper-a-separate-open-source-model) is a separate open-source
+speech recognition model that we publish on Hugging Face. ScribeAId does not need it: by default
+it transcribes through any OpenAI-compatible speech-to-text API. MedWhisper is one way to keep
+transcription on your own hardware, through the optional [`asr/`](asr/) server.
+
 ## Why ScribeAId
 
 **Modular — take only the parts you need.** The web app, the desktop shell, the backend and the
@@ -26,17 +32,17 @@ on your premises or in your own cloud. Each AI step is a setting, not a dependen
 
 | Step              | Designed for             | Your options                                                                                                                                            |
 | ----------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Speech-to-text    | Cloud or on-premise      | Any OpenAI-compatible API, or [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) on your hardware, so audio never leaves your network |
+| Speech-to-text    | Cloud or on-premise      | Any OpenAI-compatible API, or [MedWhisper](#medwhisper-a-separate-open-source-model) on your hardware, so audio never leaves your network |
 | Report generation | Cloud, with large models | Any OpenAI-compatible provider, including EU-resident ones; on-premise models after an evaluation                                                       |
 
 See [Data sovereignty](#data-sovereignty).
 
 **Near real-time.** Audio streams to the backend in chunks over a websocket and comes back as text
-while the visit is still going on. MedWhisper transcribes in 50–70% of the audio duration on CPU,
-so the transcript is ready when the consultation ends rather than minutes later.
+while the visit is still going on. ScribeAId itself runs on a small server; self-hosted
+transcription has its own hardware needs. See [requirements](docs/requirements.md).
 
-**Open source throughout.** Every component here is open: the code under AGPL-3.0, and the speech
-recognition model published openly on Hugging Face under the same licence rather than hidden
+**Open source throughout.** ScribeAId's code is under AGPL-3.0. MedWhisper, the separate speech
+recognition model, is published openly on Hugging Face under the same licence rather than hidden
 behind an API. No trial tier, no per-seat licence, no vendor holding your clinical data. The
 single dependency you supply yourself is the LLM used for report generation.
 
@@ -53,7 +59,7 @@ graph LR
   Backend[Backend<br/>FastAPI]
   DB[(PostgreSQL)]
   LLM[LLM provider]
-  ASR[asr/<br/>MedWhisper<br/>self-hosted]
+  ASR[asr/, optional<br/>e.g. MedWhisper<br/>self-hosted]
 
   Web -->|audio stream, data API| Proxy
   Desktop -.->|loads the web app| Proxy
@@ -65,7 +71,7 @@ graph LR
 ```
 
 Transcription goes to the LLM provider by default, or to a self-hosted
-[MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model) instance when
+[MedWhisper](#medwhisper-a-separate-open-source-model) instance when
 `TRANSCRIPTION_BASE_URL` is set — in which case the audio never leaves your infrastructure.
 
 Clinical data (doctors' settings, templates, patients, visits and reports) is stored in
@@ -81,17 +87,19 @@ implementation without touching the pages.
 How a visit flows through the system, the data model, identity and data isolation, and the report
 quality checks are described in **[docs/architecture.md](docs/architecture.md)**.
 
-## MedWhisper: our open-source Italian clinical ASR model
+## MedWhisper, a separate open-source model
 
-Speech-to-text does not have to run on a hosted API. We trained and released
-**[ReportAId/medwhisper-large-v3-ita](https://huggingface.co/ReportAId/medwhisper-large-v3-ita)**,
-an Italian speech recognition model fine-tuned for clinical language:
+MedWhisper is not part of ScribeAId and is not in this repository. It is an Italian speech
+recognition model fine-tuned for clinical language, which we trained and publish separately as
+**[ReportAId/medwhisper-large-v3-ita](https://huggingface.co/ReportAId/medwhisper-large-v3-ita)**.
+Any software that runs Whisper models can use it. ScribeAId can use it through the optional
+[`asr/`](asr/) server, instead of a hosted speech-to-text API:
 
 |                   |                                                                                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Base model        | `openai/whisper-large-v3-turbo` (0.8B parameters)                                                                                      |
 | Word Error Rate   | **4.5%** on a held-out clinical test set, against 7.9% for the base model — a ~43% relative reduction                                  |
-| Throughput        | 50–70% of input duration on CPU, so near real-time                                                                                     |
+| Throughput        | 40–70% of input duration on a 4-core CPU; live chunks need a GPU, see [requirements](docs/requirements.md)                             |
 | Licence           | AGPL-3.0, the same as this repository                                                                                                  |
 | CTranslate2 build | [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2), ~2× faster via faster-whisper |
 
@@ -106,17 +114,20 @@ your own infrastructure. See [Running transcription locally](#running-transcript
 | `app/desktop`  | Electron shell hosting the web app with Node API access    |
 | `app/shared/*` | Types and service classes shared across platforms          |
 | `backend`      | FastAPI service: transcription and report generation       |
-| `asr`          | Optional self-hosted speech-to-text server for MedWhisper  |
+| `asr`          | Optional speech-to-text server (MedWhisper by default), not needed to run ScribeAId |
 | `docs`         | Architecture, deployment, Docker and privacy documentation |
 
 ## Requirements
+
+CPU, RAM, GPU, disk and supported platforms for running ScribeAId are in
+**[docs/requirements.md](docs/requirements.md)**. To develop it you need:
 
 - [Node.js 24](https://nodejs.org/en/download/)
 - [pnpm 10](https://pnpm.io/installation) — workspace management
 - [uv](https://docs.astral.sh/uv/) — Python dependency management
 - [Docker](https://www.docker.com/get-started) — production builds
 - An API key for an OpenAI-compatible provider. Report generation always needs one; transcription
-  can instead run on your own hardware — see [MedWhisper](#medwhisper-our-open-source-italian-clinical-asr-model)
+  can instead run on your own hardware — see [MedWhisper](#medwhisper-a-separate-open-source-model)
 
 ## Quickstart
 
@@ -217,7 +228,7 @@ make dev-local
 ```
 
 That runs the ASR service, the backend pointed at it, and the web app together. The first start
-downloads the model (~1.5 GB) and loads it into memory before serving.
+downloads the model (~3 GB) and loads it into memory before serving.
 
 To wire it up by hand, or to use a different OpenAI-compatible server:
 
