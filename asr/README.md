@@ -1,15 +1,17 @@
 # ScribeAId ASR
 
 A small OpenAI-compatible speech-to-text server, so consultation audio can be transcribed on your
-own hardware instead of a hosted API.
+own hardware instead of a hosted API. It is optional: ScribeAId works with any OpenAI-compatible
+speech-to-text API.
 
 It serves `POST /v1/audio/transcriptions` with the same request and response shape as OpenAI's
 endpoint. The ScribeAId backend reaches transcription through the OpenAI SDK, so pointing
 `TRANSCRIPTION_BASE_URL` at this service is all the wiring required — no application changes.
 
 Default model: [`ReportAId/medwhisper-large-v3-ita-ct2`](https://huggingface.co/ReportAId/medwhisper-large-v3-ita-ct2),
-our Italian clinical ASR model (4.5% WER on a held-out clinical set). The weights and this
-service are both distributed under AGPL-3.0.
+our Italian clinical ASR model (4.5% WER on a held-out clinical set). MedWhisper is a separate
+project published on Hugging Face; this server can serve any CTranslate2 Whisper model instead
+(`WHISPER_MODEL`). The weights and this service are both distributed under AGPL-3.0.
 
 ## Running it
 

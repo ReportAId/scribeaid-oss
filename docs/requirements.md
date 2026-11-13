@@ -7,11 +7,10 @@ The hardware, platforms and network access ScribeAId needs. Each number says whe
   x86 servers, especially for speech-to-text, can be faster or slower: re-measure on your hardware.
 - **Estimate** or **Published**: not measured by us; the source is given.
 
-## Deployment profiles
+## ScribeAId
 
-### (a) Cloud speech-to-text
-
-Speech-to-text and reports both go to an OpenAI-compatible API. Nothing heavy runs locally.
+The application itself. Speech-to-text and reports go to OpenAI-compatible APIs, so nothing
+heavy runs locally.
 
 | Component      | CPU                         | RAM                         | Source                                                   |
 | -------------- | --------------------------- | --------------------------- | -------------------------------------------------------- |
@@ -26,9 +25,14 @@ Our production Kubernetes settings, for reference: backend 500m / 1Gi requested,
 limit; web 100m / 256Mi; oauth2-proxy 15m / 100Mi. Report generation takes 12–19 s with `gpt-5`
 (measured, prod), almost all of it waiting for the LLM, not local CPU.
 
-### (b) Self-hosted speech-to-text on CPU
+## Optional: self-hosted speech-to-text
 
-Profile (a) plus the [`asr/`](../asr/) service running MedWhisper (`ReportAId/medwhisper-large-v3-ita-ct2`).
+Not needed to run ScribeAId. This section applies only if you run the optional [`asr/`](../asr/)
+server instead of a hosted speech-to-text API, and adds to the requirements above. The numbers are
+for [MedWhisper](../README.md#medwhisper-a-separate-open-source-model)
+(`ReportAId/medwhisper-large-v3-ita-ct2`), a separate open-source model and the server's default.
+
+### On CPU
 
 | Measured (M4), `asr/` image on CPU          | `NUMBER_OF_MODELS=1` | `NUMBER_OF_MODELS=2` (default) |
 | ------------------------------------------- | -------------------- | ------------------------------ |
@@ -59,7 +63,7 @@ adds capacity only if there are spare cores (two parallel chunks took 12.9 s eac
 Use CPU for low volumes where the transcript may lag behind the visit, and re-measure on your
 server (x86 with AVX-512 can be considerably faster); for live use at any scale, use a GPU.
 
-### (c) Self-hosted speech-to-text on GPU
+### On GPU
 
 **Not measured by us.** Guidance from published numbers:
 
@@ -69,7 +73,7 @@ server (x86 with AVX-512 can be considerably faster); for live use at any scale,
 | VRAM, large-v2, fp16       | 4.5 GB (13 min of audio in 63 s, beam 5, RTX 3070 Ti)                                        | Published, [faster-whisper benchmarks](https://github.com/SYSTRAN/faster-whisper#benchmark)                                                     |
 | VRAM per model, `asr/`     | plan ~4–5 GB: `asr/` does not set a compute type, so CTranslate2 keeps the float32 weights | Estimate                                                                                                                                       |
 | GPU                        | NVIDIA with CUDA 12 and cuDNN 9; 8 GB holds the default 2 models, 16 GB leaves headroom      | Estimate; library requirements from [faster-whisper](https://github.com/SYSTRAN/faster-whisper#gpu)                                             |
-| Host                       | 4 vCPU, 8 GB RAM, plus profile (a)                                                          | Estimate                                                                                                                                       |
+| Host                       | 4 vCPU, 8 GB RAM, plus the ScribeAId requirements above                                                          | Estimate                                                                                                                                       |
 
 The `asr/` image is CPU-only as built (`python:3.11-slim`, without the CUDA and cuDNN libraries).
 For a GPU, build it on an NVIDIA CUDA 12 + cuDNN 9 base image and run it with the NVIDIA container
@@ -108,8 +112,8 @@ VRAM (GPU), as in the tables above.
 | ---------------------------- | ------------------------------------------------------------ | ----------------------------------------- |
 | Backend image                | 250 MB compressed (amd64), 1.0 GB unpacked (arm64)           | Measured                                  |
 | Web image                    | 90 MB compressed (amd64), 0.4 GB unpacked (arm64)            | Measured                                  |
-| ASR image                    | 0.8 GB unpacked (arm64)                                      | Measured                                  |
-| MedWhisper model cache       | 3.1 GB on disk, ~1.8 GB downloaded on first start            | Measured (M4)                             |
+| ASR image (optional)         | 0.8 GB unpacked (arm64)                                      | Measured                                  |
+| MedWhisper cache (optional)  | 3.1 GB on disk, ~1.8 GB downloaded on first start            | Measured (M4)                             |
 | PostgreSQL per visit         | 7–25 KB (transcript + report)                                | Measured and estimate, see below          |
 
 The database stores text only. A visit holds its transcript (~14 KB for 15 minutes of speech) and
