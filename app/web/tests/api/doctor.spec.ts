@@ -22,7 +22,15 @@ test("has default data for current doctor", async ({ page }) => {
     surname: "Topol",
     email: "eric.topol@example.com",
     specialty: "Medicina Generale",
+    isDefault: true,
   });
+
+  // Read back from storage: the app asks for the doctor's name while the
+  // placeholder is flagged as default, so the flag must survive a reload.
+  const stored = await page.evaluate((handle: Api) => {
+    return handle.getCurrentDoctor();
+  }, api);
+  expect(stored).toEqual(data);
 });
 
 test("can create a doctor and find by email", async ({ page }) => {
@@ -79,25 +87,19 @@ test("can set current doctor", async ({ page }) => {
   expect(currentDoctor).toEqual(createdDoctor);
 });
 
-test("can set current doctor email", async ({ page }) => {
+test("can update current doctor profile", async ({ page }) => {
   const api = await getApiHandle(page);
-  const newEmail = "foo@bar.com";
-
-  // create a new doctor with empty email
   const createdDoctor = await page.evaluate(
     ([handle]) => {
       return handle.createDoctor({
-        name: "Empty",
-        surname: "Email",
-        email: "",
+        name: "Carla",
+        surname: "Rossi",
+        email: "carla@example.com",
         specialty: "Neurology",
       });
     },
     [api] as [Api],
   );
-  expect(createdDoctor.email).toBe("");
-
-  // set the created doctor as current
   await page.evaluate(
     ([handle, doctor]) => {
       return handle.setCurrentDoctor(doctor);
@@ -105,22 +107,31 @@ test("can set current doctor email", async ({ page }) => {
     [api, createdDoctor] as [Api, typeof createdDoctor],
   );
 
-  // set email for current doctor
-  await page.evaluate(
-    ([handle, email]) => {
-      return handle.setCurrentDoctorEmail(email);
+  // The profile form edits name, surname and specialty; the email is not
+  // editable (with server storage it comes from the identity provider).
+  const updatedDoctor = await page.evaluate(
+    ([handle]) => {
+      return handle.updateCurrentDoctor({
+        name: "Carla",
+        surname: "Neri",
+        specialty: "Cardiology",
+      });
     },
-    [api, newEmail] as [Api, string],
+    [api] as [Api],
   );
+  expect(updatedDoctor).toMatchObject({
+    id: createdDoctor.id,
+    email: createdDoctor.email,
+    surname: "Neri",
+    specialty: "Cardiology",
+    initials: "CN",
+    isDefault: false,
+  });
 
   const currentDoctor = await page.evaluate((handle: Api) => {
     return handle.getCurrentDoctor();
   }, api);
-
-  expect(currentDoctor).toMatchObject({
-    ...createdDoctor,
-    email: newEmail,
-  });
+  expect(currentDoctor).toEqual(updatedDoctor);
 });
 
 test("throws error when doctor by email not found", async ({ page }) => {

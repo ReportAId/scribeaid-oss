@@ -9,6 +9,7 @@ const _doctorSchema = z.object({
   specialty: z.string(),
   initials: z.string().optional().nullable(),
   isDeleted: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
   updatedAt: z.string(),
   createdAt: z.string(),
 });
@@ -101,27 +102,6 @@ export class DoctorRepository implements IDoctorRepository {
 
     await this.saveAllDoctors(allDoctors);
     await this.saveCurrentDoctorId(doctorId);
-  }
-
-  async setCurrentDoctorEmail(email: string): Promise<any> {
-    const currentDoctorId = await this.loadCurrentDoctorId();
-    if (!currentDoctorId) {
-      throw new Error("No current doctor to set email for");
-    }
-
-    const allDoctors = await this.loadAllDoctors();
-    const currentDoctorIndex = allDoctors.findIndex(
-      (d) => d.id === currentDoctorId,
-    );
-    if (currentDoctorIndex === -1) {
-      throw new Error("Current doctor not found");
-    }
-
-    allDoctors[currentDoctorIndex] = {
-      ...allDoctors[currentDoctorIndex],
-      email,
-    };
-    await this.saveAllDoctors(allDoctors);
   }
 
   private async getDoctorByPredicate(
