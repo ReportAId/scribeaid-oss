@@ -18,7 +18,7 @@ WEB_BUILD_ARGS = $(if $(API_URL),--build-arg API_URL=$(API_URL)) $(if $(WEBSOCKE
 
 .PHONY: help install deps-web build-shared dev dev-local dev-backend dev-backend-local dev-asr \
         dev-web dev-desktop lint typecheck format test test-backend test-asr test-web \
-        build build-web build-backend build-asr up down logs smoke-compose clean
+        build build-web build-backend build-asr up down logs smoke-compose smoke-prod-compose clean
 
 help: ## Show this help
 	@echo "ScribeAId — available targets:"
@@ -112,6 +112,9 @@ logs: ## Follow Compose logs
 
 smoke-compose: ## Build and smoke-test the local Compose stack
 	bash scripts/smoke-compose.sh
+
+smoke-prod-compose: ## Smoke-test docker-compose.prod.yml with a local identity provider
+	bash scripts/smoke-prod-compose.sh
 
 clean: ## Remove build artifacts and caches
 	rm -rf app/web/dist app/desktop/out app/web/playwright-report app/web/test-results

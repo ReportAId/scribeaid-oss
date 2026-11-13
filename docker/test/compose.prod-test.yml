@@ -1,0 +1,20 @@
+# Test-only overlay for docker-compose.prod.yml: a local OIDC provider (Dex).
+# Used by scripts/smoke-prod-compose.sh; not part of a production install.
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.44.0
+    command: ["dex", "serve", "/etc/dex/config.yml"]
+    volumes:
+      - ./docker/test/dex.yml:/etc/dex/config.yml:ro
+    ports:
+      - "127.0.0.1:5556:5556"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:5556/dex/.well-known/openid-configuration"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  oauth2-proxy:
+    depends_on:
+      dex:
+        condition: service_healthy
