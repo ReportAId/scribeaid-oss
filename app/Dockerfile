@@ -1,4 +1,6 @@
-FROM node:24-slim AS base
+# The bundle is platform-independent, so build it natively even for a
+# cross-platform image; only the small runtime stage is per-architecture.
+FROM --platform=$BUILDPLATFORM node:24-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@10.28.2 --activate
@@ -32,7 +34,7 @@ RUN pnpm deploy --filter=web /prod/web
 WORKDIR /prod/web
 RUN pnpm build
 
-FROM base AS web
+FROM node:24-slim AS web
 COPY --from=build /prod/web/dist /usr/src/app
 WORKDIR /usr/src/app
 # run as non-root (node = uid 1000); bake `serve` so there's no runtime npx fetch / HOME write

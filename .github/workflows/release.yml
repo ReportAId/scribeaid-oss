@@ -1,0 +1,151 @@
+name: Release
+
+# Publishes versioned, multi-arch images and a GitHub Release for a vX.Y.Z tag.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)publish, e.g. v0.1.0"
+        required: true
+        type: string
+
+env:
+  REGISTRY: ghcr.io/reportaid
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check tag
+    runs-on: ubuntu-latest
+    # Never publish from forks.
+    if: github.repository == 'ReportAId/scribeaid-oss'
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+      short: ${{ steps.tag.outputs.short }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag and require it on main
+        id: tag
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a semver tag (vX.Y.Z or vX.Y.Z-rc.N)"; exit 1
+          fi
+          commit=$(git rev-list -n 1 "refs/tags/$TAG")
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::$TAG ($commit) is not on main"; exit 1
+          fi
+          prerelease=false
+          [[ "$TAG" == *-* ]] && prerelease=true
+          { echo "commit=$commit"; echo "short=${commit::7}"; echo "prerelease=$prerelease"; } >> "$GITHUB_OUTPUT"
+
+  images:
+    name: Publish ${{ matrix.name }}
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: scribeaid-web
+            context: app
+            target: web
+          - name: scribeaid-backend
+            context: backend
+          - name: scribeaid-asr
+            context: asr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ env.REGISTRY }}/${{ matrix.name }}
+          flavor: latest=false
+          # {{major}}.{{minor}} is skipped for prereleases, so an -rc tag only
+          # publishes X.Y.Z-rc.N (and sha-).
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=raw,value=latest,enable=${{ needs.check.outputs.prerelease == 'false' }}
+            type=raw,value=sha-${{ needs.check.outputs.short }}
+          labels: |
+            org.opencontainers.image.revision=${{ needs.check.outputs.commit }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          annotations: |
+            org.opencontainers.image.revision=${{ needs.check.outputs.commit }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          build-args: |
+            GIT_COMMIT=${{ needs.check.outputs.commit }}
+          cache-from: type=gha,scope=release-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.name }}
+
+  release:
+    name: GitHub Release
+    needs: [check, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; images were republished."; exit 0
+          fi
+          version=${TAG#v}
+          {
+            echo "## Images (linux/amd64, linux/arm64)"
+            echo
+            for image in scribeaid-web scribeaid-backend scribeaid-asr; do
+              echo "- \`$REGISTRY/$image:$version\`"
+            done
+          } > notes.md
+          flags=()
+          [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file notes.md --generate-notes "${flags[@]}"
