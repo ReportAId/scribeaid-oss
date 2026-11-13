@@ -95,8 +95,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_COMMIT=${{ env.COMMIT_SHA }}
-            API_URL=${{ vars.API_URL }}
-            WEBSOCKET_URL=${{ vars.WEBSOCKET_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
