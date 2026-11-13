@@ -829,6 +829,9 @@ def _audio_format_from_mime(mime: Any) -> str:
         return "webm"
     if "m4a" in mime:
         return "m4a"
+    if "mp4" in mime or "aac" in mime:
+        # Safari's MediaRecorder output.
+        return "mp4"
     if "mp3" in mime or "mpeg" in mime or "mpga" in mime:
         return "mp3"
     return "wav"
