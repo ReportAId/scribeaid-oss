@@ -8,8 +8,8 @@ everything below from one `.env` file.
 ## What you need
 
 - The images `ghcr.io/reportaid/scribeaid-web:<tag>` (static, port 3000) and
-  `ghcr.io/reportaid/scribeaid-backend:<tag>` (port 8000). Pin a `sha-<commit>` tag; use the same
-  tag for both.
+  `ghcr.io/reportaid/scribeaid-backend:<tag>` (port 8000). Pin a release version (`0.1.0`) or a
+  `sha-<commit>` tag; use the same tag for both. See [Releases](docker.md#releases).
 - PostgreSQL 15+.
 - A login proxy, e.g. [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) with your
   identity provider.
