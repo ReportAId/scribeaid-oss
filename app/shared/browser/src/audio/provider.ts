@@ -2,6 +2,14 @@ import { IAudioProvider } from "shared-types";
 import { Logger } from "../logger";
 import { appendAudioBackup, clearAudioBackup } from "./backup";
 
+// Safari before 18.4 records only audio/mp4; asking it for audio/webm throws.
+// Undefined lets the browser use its own default.
+function recordingMimeType(): string | undefined {
+  return ["audio/webm", "audio/mp4"].find((type) =>
+    MediaRecorder.isTypeSupported(type),
+  );
+}
+
 export class AudioProvider implements IAudioProvider {
   private recorder: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
@@ -17,6 +25,7 @@ export class AudioProvider implements IAudioProvider {
   private timeSlice = 5_000; // 5 seconds
   private isRecording = false;
   private accumulatedChunks: Blob[] = [];
+  private mimeType: string | undefined;
   private stopTimer: NodeJS.Timeout | null = null;
   // Resolves once the recorder stopped by stopRecording() has sent its last chunk.
   private flushResolve: (() => void) | null = null;
@@ -86,6 +95,7 @@ export class AudioProvider implements IAudioProvider {
 
     this.isRecording = true;
     this.accumulatedChunks = [];
+    this.mimeType = recordingMimeType();
     await this.startBackup(this.stream);
     this.startListeners.forEach((callback) => callback());
 
@@ -102,7 +112,7 @@ export class AudioProvider implements IAudioProvider {
     await this.backupWrites;
     try {
       const recorder = new MediaRecorder(stream, {
-        mimeType: "audio/webm",
+        mimeType: this.mimeType,
         audioBitsPerSecond: 32_000,
       });
       recorder.ondataavailable = (event) => {
@@ -136,7 +146,7 @@ export class AudioProvider implements IAudioProvider {
     if (!this.stream || !this.isRecording) return;
 
     this.recorder = new MediaRecorder(this.stream, {
-      mimeType: "audio/webm",
+      mimeType: this.mimeType,
     });
 
     this.logger.debug(
@@ -160,9 +170,9 @@ export class AudioProvider implements IAudioProvider {
     this.recorder.onstop = async () => {
       this.logger.info("Recorder stopped");
       if (this.accumulatedChunks.length > 0) {
-        // Create a complete WebM blob from the accumulated chunks
+        // Create a complete audio file from the accumulated chunks
         const completeBlob = new Blob([...this.accumulatedChunks], {
-          type: "audio/webm",
+          type: this.accumulatedChunks[0].type || this.mimeType,
         });
         this.accumulatedChunks = [];
         this.pendingSend = this.sendChunk(completeBlob);
@@ -313,7 +323,9 @@ export class AudioProvider implements IAudioProvider {
 
     // Create a final blob from any remaining accumulated chunks
     this.logger.info("Creating final blob from accumulated chunks");
-    this.blob = new Blob([...this.accumulatedChunks], { type: "audio/webm" });
+    this.blob = new Blob([...this.accumulatedChunks], {
+      type: this.accumulatedChunks[0]?.type || this.mimeType || "audio/webm",
+    });
     this.accumulatedChunks = [];
     this.recorder = null;
     this.stream = null;

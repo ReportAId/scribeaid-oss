@@ -55,7 +55,8 @@ export async function readAudioBackup(): Promise<Blob | null> {
 /** Transcribe the whole backup on the server (split there into parts). */
 export async function transcribeAudioBackup(recording: Blob): Promise<string> {
   const form = new FormData();
-  form.append("file", recording, "visit.webm");
+  const extension = recording.type.includes("mp4") ? "mp4" : "webm";
+  form.append("file", recording, `visit.${extension}`);
   const res = await fetch(resolveApiBaseUrl() + "/audio/transcribe-recording", {
     method: "POST",
     body: form,
