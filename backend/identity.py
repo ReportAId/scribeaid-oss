@@ -2,7 +2,8 @@ from dataclasses import dataclass
 from typing import Optional
 from uuid import UUID
 
-from fastapi import HTTPException, Request, status
+from fastapi import HTTPException, status
+from starlette.requests import HTTPConnection
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -114,7 +115,15 @@ def resolve_identity(
         return existing
 
 
-def get_current_identity(request: Request) -> Optional[CurrentIdentity]:
+def get_current_identity(request: HTTPConnection) -> Optional[CurrentIdentity]:
+    # Resolved once per request: the app-wide guard and route dependencies share it.
+    if hasattr(request.state, "identity"):
+        return request.state.identity
+    request.state.identity = _resolve_request_identity(request)
+    return request.state.identity
+
+
+def _resolve_request_identity(request: HTTPConnection) -> Optional[CurrentIdentity]:
     settings: AuthSettings = request.app.state.auth_settings
     if settings.mode is AuthMode.DISABLED:
         return None
@@ -154,3 +163,20 @@ def get_current_identity(request: Request) -> Optional[CurrentIdentity]:
         )
 
     return resolve_identity(database, settings.issuer, subject, email, display_name)
+
+
+# Liveness and readiness probes stay reachable without a login.
+_OPEN_PATHS = {"/", "/api", "/health", "/api/health", "/ready", "/api/ready"}
+
+
+def require_identity_when_enabled(connection: HTTPConnection) -> None:
+    """App-wide guard: with AUTH_MODE=trusted_proxy every HTTP and WebSocket
+    route needs the proxy's identity headers. With auth disabled (local use)
+    everything stays open."""
+    path = connection.scope.get("path", "")
+    root_path = connection.scope.get("root_path", "")
+    if root_path and path.startswith(root_path):
+        path = path[len(root_path):] or "/"
+    if path in _OPEN_PATHS:
+        return
+    get_current_identity(connection)

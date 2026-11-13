@@ -1,9 +1,11 @@
 name: Build and Push ReportScribe
 
 on:
-  push:
-    branches:
-      - main
+  # Publish only commits on main that passed CI.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       build_backend:
@@ -14,10 +16,16 @@ on:
 
 env:
   REGISTRY: ghcr.io
+  # The commit CI tested; github.sha would be the current tip of main.
+  COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
   # This repository publishes its own packages. The reportscribe-* images are
   # owned by the previous repository, which makes pushing to them a 403.
   IMAGE_NAME: ${{ github.repository_owner }}/scribeaid-web
   BACKEND_IMAGE_NAME: ${{ github.repository_owner }}/scribeaid-backend
+
+concurrency:
+  group: publish-images
+  cancel-in-progress: false
 
 jobs:
   # ============================================================================
@@ -26,7 +34,11 @@ jobs:
   build-and-push:
     name: Build and Push Docker Image
     runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
 
     permissions:
       contents: read
@@ -35,17 +47,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-
-      # (Removed QEMU)
-
-      - name: Detect changed paths
-        id: changes
-        uses: dorny/paths-filter@v4
         with:
-          token: ${{ github.token }}
-          filters: |
-            backend:
-              - 'backend/**'
+          ref: ${{ env.COMMIT_SHA }}
+
+      - name: Short commit SHA
+        id: sha
+        run: echo "short=${COMMIT_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -63,7 +70,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=sha,format=short
+            type=raw,value=sha-${{ steps.sha.outputs.short }}
             type=raw,value=latest
 
       - name: Extract backend metadata
@@ -73,7 +80,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}
           tags: |
-            type=sha,format=short
+            type=raw,value=sha-${{ steps.sha.outputs.short }}
             type=raw,value=latest
 
       - name: Build and push Docker image
@@ -87,7 +94,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            GIT_COMMIT=${{ github.sha }}
+            GIT_COMMIT=${{ env.COMMIT_SHA }}
             API_URL=${{ vars.API_URL }}
             WEBSOCKET_URL=${{ vars.WEBSOCKET_URL }}
           cache-from: type=gha
