@@ -127,16 +127,18 @@ cp .env.example .env     # then add your OPENAI_API_KEY
 make dev
 ```
 
-`make dev` starts the backend on port 8099 and the web app on port 3001.
-Open http://localhost:3001.
+`make dev` installs what is missing, then starts the backend on port 8099 and the web app on port
+3001. Open http://localhost:3001. The backend reads its settings from `.env`.
 
 Run the two halves separately if you prefer:
 
 ```bash
-make dev-backend    # uv sync && uvicorn on :8099
-make dev-web        # pnpm install && vite on :3001
-make dev-desktop    # Electron shell
+make dev-backend    # uv run uvicorn on :8099 (installs Python deps, loads .env)
+make dev-web        # pnpm install, build shared packages, vite on :3001
+make dev-desktop    # same install and build, then the Electron shell
 ```
+
+Other ports: `make dev BACKEND_PORT=8199 WEB_PORT=3101`.
 
 ## Testing
 
