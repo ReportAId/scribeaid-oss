@@ -1,5 +1,5 @@
-# ReportScribe Docker Ignore File
-# Ottimizza la build escludendo file non necessari
+# ScribeAId Docker ignore file
+# Keeps the build context small
 
 # Dependencies
 node_modules/

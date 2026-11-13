@@ -13,6 +13,7 @@ from fastapi import (
     File,
     UploadFile,
     Form,
+    HTTPException,
     Response,
     WebSocket,
     WebSocketDisconnect,
@@ -318,19 +319,18 @@ def _default_report_sections() -> List[Dict[str, Any]]:
     ]
 
 
+# Empty values count as unset, so Compose can pass every variable as ${VAR:-}.
 _OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY")
 # Point report generation at a different OpenAI-compatible endpoint — e.g. an
 # EU-resident gateway — without touching the code. See "Data sovereignty" in the
 # README.
 _OPENAI_BASE_URL: Optional[str] = os.getenv("OPENAI_BASE_URL") or None
-_DEFAULT_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1")
-_REPORT_MODEL: str = os.getenv("OPENAI_REPORT_MODEL", "gpt-5")
-_TRANSCRIPTION_MODEL: str = os.getenv(
-    "OPENAI_TRANSCRIPTION_MODEL", "gpt-transcribe"
-)
+_DEFAULT_MODEL: str = os.getenv("OPENAI_MODEL") or "gpt-4.1"
+_REPORT_MODEL: str = os.getenv("OPENAI_REPORT_MODEL") or "gpt-5"
+_TRANSCRIPTION_MODEL: str = os.getenv("OPENAI_TRANSCRIPTION_MODEL") or "gpt-transcribe"
 _DIARIZATION_MODELS: Set[str] = {"gpt-4o-transcribe-diarize"}
 _REASONING_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT") or "low"
-_VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL", "gpt-4.1-mini")
+_VISIT_CHECK_MODEL: str = os.getenv("OPENAI_VISIT_CHECK_MODEL") or "gpt-4.1-mini"
 
 # Speech-to-text can be pointed at any server exposing an OpenAI-compatible
 # /v1/audio/transcriptions endpoint — for instance a local deployment of
@@ -508,6 +508,15 @@ def _responses_text(
         return ""
 
 
+class StructuredGenerationError(Exception):
+    """The provider call failed or its answer could not be parsed."""
+
+
+REPORT_GENERATION_FAILED_MESSAGE = (
+    "Non è stato possibile generare il referto. Riprova tra qualche istante."
+)
+
+
 def _structured_completion(
     client: OpenAI,
     model: str,
@@ -519,6 +528,7 @@ def _structured_completion(
     """
     Generate structured output using OpenAI's Responses API with Pydantic models.
     Uses the new responses.parse API as intended for GPT-5 and structured outputs.
+    Raises StructuredGenerationError when no answer can be obtained.
     """
     try:
         # Use the new Responses API with Pydantic model
@@ -595,13 +605,19 @@ def _structured_completion(
                         operation=operation_name,
                     )
 
-            # Return empty instance with default values for required fields
-            if response_model == StructuredMedicalReport:
-                return StructuredMedicalReport(sections=[])
-            return response_model()
+            raise StructuredGenerationError("Empty structured response")
 
         return parsed_response
 
+    except StructuredGenerationError:
+        _log_event(
+            logging.ERROR,
+            "structured_generation_failed",
+            error_type="EmptyResponse",
+            model=model,
+            operation=operation_name,
+        )
+        raise
     except Exception as e:
         _log_exception(
             "structured_generation_failed",
@@ -610,10 +626,7 @@ def _structured_completion(
             message_count=len(messages),
             operation=operation_name,
         )
-        # Return empty instance with default values for required fields
-        if response_model == StructuredMedicalReport:
-            return StructuredMedicalReport(sections=[])
-        return response_model()
+        raise StructuredGenerationError(type(e).__name__) from e
 
 
 def _responses_json(
@@ -1409,11 +1422,21 @@ TRASCRIZIONE DELLA VISITA:
                 # Kept for clients that only know the original yes/no check.
                 blocked["is_medical"] = False
             return blocked
+    if isinstance(report_error, StructuredGenerationError):
+        _log_event(
+            logging.ERROR,
+            "report_generation_completed",
+            model=_REPORT_MODEL,
+            status="failed",
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+        )
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, detail=REPORT_GENERATION_FAILED_MESSAGE
+        )
     if report_error is not None:
         raise report_error
 
-    # Convert Pydantic model to dict for processing
-    raw = structured_report.model_dump() if structured_report else {"sections": []}
+    raw = structured_report.model_dump()
 
     sections_payload = []
     if isinstance(raw, dict) and isinstance(raw.get("sections"), list):
@@ -1709,7 +1732,7 @@ def agent_fill(req: AgentFillRequest) -> Dict[str, Any]:
 
     plan_text = _responses_text(
         client,
-        os.getenv("OPENAI_AGENT_MODEL", _DEFAULT_MODEL),
+        os.getenv("OPENAI_AGENT_MODEL") or _DEFAULT_MODEL,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},

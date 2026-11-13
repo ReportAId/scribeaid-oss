@@ -30,6 +30,7 @@ _reportService.injectDeps({
 // Re-export errors
 export {
   NotMedicalContentError,
+  ReportGenerationError,
   VisitCheckWarningError,
 } from "./report/provider";
 

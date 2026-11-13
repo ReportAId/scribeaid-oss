@@ -125,19 +125,31 @@ test("can get all templates", async ({ page }) => {
 test("can get template sections", async ({ page }) => {
   const api = await getApiHandle(page);
 
-  // Fetch default template sections
+  // Without a group, the whole section catalogue (group "all") is returned
   const defaultSections = await page.evaluate(
     (handle: Api) => handle.getTemplateSections(),
     api,
   );
 
-  expect(defaultSections).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        title: expect.any(String),
-        order: expect.any(Number),
-        group: expect.stringMatching("demo"),
-      }),
-    ]),
+  expect(defaultSections.length).toBeGreaterThan(0);
+  for (const section of defaultSections) {
+    expect(section).toMatchObject({
+      id: expect.any(String),
+      title: expect.any(String),
+      order: expect.any(Number),
+      group: "all",
+    });
+  }
+
+  const byGroup = await page.evaluate(
+    ([handle, group]) => handle.getTemplateSections(group),
+    [api, "all"] as [Api, string],
   );
+  expect(byGroup).toEqual(defaultSections);
+
+  const unknownGroup = await page.evaluate(
+    ([handle, group]) => handle.getTemplateSections(group),
+    [api, "no-such-group"] as [Api, string],
+  );
+  expect(unknownGroup).toEqual([]);
 });

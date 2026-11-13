@@ -1,6 +1,6 @@
 # Web
 
-The web package is the web app that powers reportscribe.
+The web package is the ScribeAId web app.
 
 ## Structure
 
