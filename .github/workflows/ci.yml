@@ -85,6 +85,48 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+  # Playwright suites against the Vite dev server (started by the config's
+  # webServer). Backend and speech-to-text calls are mocked in the tests.
+  app-browser:
+    name: App (browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:shared
+
+      - name: Install Chromium
+        working-directory: app/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright
+        working-directory: app/web
+        run: pnpm exec playwright test --project=chromium
+
+      - name: Upload traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results
+          path: app/web/test-results/
+          retention-days: 7
+
   # ---------------------------------------------------------------------------
   # Backend
   # ---------------------------------------------------------------------------
