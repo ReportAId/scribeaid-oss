@@ -24,7 +24,7 @@ request except `/api/health`, `/api/ready` and `/oauth2/*` through oauth2-proxy,
 
 ## Prerequisites
 
-- A Linux host (x86-64) with Docker Engine and the Compose plugin.
+- A Linux host (x86-64 or arm64) with Docker Engine and the Compose plugin.
 - A domain name pointing to the host, with ports 80 and 443 reachable from the internet (Let's
   Encrypt checks port 80).
 - An OpenID Connect provider and a confidential client registered with the redirect URI
@@ -58,8 +58,8 @@ speech-to-text API. To keep it on the host instead, run the optional `asr/` serv
 set `COMPOSE_PROFILES=asr` and `TRANSCRIPTION_BASE_URL=http://scribeaid-asr:8000/v1` in `.env`.
 The first start downloads the model (~3 GB on disk) into the `asr-models` volume. It needs much
 more hardware than ScribeAId itself; see [requirements.md](requirements.md#optional-self-hosted-speech-to-text)
-and [asr/README.md](../asr/README.md). If no ASR image is published for your version, build it with
-`make build-asr` and set `SCRIBEAID_ASR_IMAGE=scribeaid-asr:local`.
+and [asr/README.md](../asr/README.md). The ASR image is published with every release; to use one
+built from source, run `make build-asr` and set `SCRIBEAID_ASR_IMAGE=scribeaid-asr:local`.
 
 ## Upgrade
 
