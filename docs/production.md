@@ -96,3 +96,7 @@ lost.
 - The identity provider itself and user management: users are allowed by `OIDC_EMAIL_DOMAINS` and
   by your provider's own access rules.
 - A firewall: allow only ports 80 and 443 (and your SSH) to the host.
+
+`make smoke-prod-compose` runs this stack end to end with a local test identity provider (Dex,
+from [`docker/test/`](../docker/test)); set `SCRIBEAID_WEB_IMAGE` and `SCRIBEAID_BACKEND_IMAGE` to
+test images you built. It is not part of an installation.
