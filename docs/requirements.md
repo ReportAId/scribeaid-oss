@@ -140,10 +140,9 @@ is not downloaded again on every start.
 
 ## Platforms
 
-**Server.** Release images are built for `linux/amd64` and `linux/arm64`. Images built from `main`
-(`latest`, `sha-*`) are currently `linux/amd64` only, and the ASR image is not published: build it
-from [`asr/`](../asr/) (its published image, where available, may be `linux/amd64` only). All three
-images build and run on `linux/arm64` from source: the measurements above were taken that way.
+**Server.** Release images (`X.Y.Z`) of web, backend and the optional ASR server are published for
+`linux/amd64` and `linux/arm64`. Images built from every commit on `main` (`sha-*`) are web and
+backend only, for `linux/amd64`. The measurements above were taken on `linux/arm64`.
 PostgreSQL 15+ and oauth2-proxy publish multi-architecture images. Check what a tag supports with:
 
 ```bash
