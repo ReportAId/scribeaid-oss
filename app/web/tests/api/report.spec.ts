@@ -122,17 +122,18 @@ test("can update visit, create report and update patient", async ({ page }) => {
   );
   expect(fetchedVisit).toMatchObject({ transcription });
 
-  // get patient record and see if summary is updated
-  const fetchedPatient = await page.evaluate(
-    ([handle, visit]) => {
-      return handle.getPatient(visit.patientId);
-    },
-    [api, fetchedVisit] as [Api, typeof fetchedVisit],
-  );
-  expect(fetchedPatient).toMatchObject({
-    summary: "Familiarità per diabete e ipertensione.",
-    pathologies: ["Esiti di appendicectomia"],
-  });
+  // The patient summary is updated in the background, after the report
+  await expect
+    .poll(() =>
+      page.evaluate(([handle, visit]) => handle.getPatient(visit.patientId), [
+        api,
+        fetchedVisit,
+      ] as [Api, typeof fetchedVisit]),
+    )
+    .toMatchObject({
+      summary: "Familiarità per diabete e ipertensione.",
+      pathologies: ["Esiti di appendicectomia"],
+    });
 });
 
 test("stores the backend's report text as the report content", async ({
@@ -160,4 +161,77 @@ test("get pdf report", async ({ page }) => {
 
   expect(pdfReport).toBeInstanceOf(Uint8Array);
   expect((pdfReport as Uint8Array).length).toBeGreaterThan(0);
+});
+
+test("a failing patient summary does not fail the saved report", async ({
+  page,
+}) => {
+  await mockBackend(page);
+  await page.route("**/patient/summary", (route) =>
+    route.fulfill({ status: 502, json: { detail: "down" } }),
+  );
+  const { api, createdVisit, createdReport } = await createVisitAndReport(
+    page,
+    "Lorem ipsum",
+  );
+  expect(createdReport).toMatchObject({ visitId: createdVisit.id });
+  const visit = await page.evaluate(
+    ([handle, visitId]) => handle.getVisit(visitId),
+    [api, createdVisit.id] as [Api, string],
+  );
+  expect(visit.reportId).toBe(createdReport.id);
+});
+
+test("refreshing the summary follows the saved report, not the old summary", async ({
+  page,
+}) => {
+  await mockBackend(page);
+  const { api, createdVisit, createdReport } = await createVisitAndReport(
+    page,
+    "Lorem",
+  );
+  // Let the background refresh after creation finish first
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async ([handle, visitId]) => {
+          const visit = await handle.getVisit(visitId);
+          return (await handle.getPatient(visit.patientId))?.summary;
+        },
+        [api, createdVisit.id] as [Api, string],
+      ),
+    )
+    .toBe("Familiarità per diabete e ipertensione.");
+
+  const summaryRequests: {
+    patient: { summary: string; pathologies: string };
+    reports: { content: string }[];
+  }[] = [];
+  await page.route("**/patient/summary", (route) => {
+    summaryRequests.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { summary: "Nessuna patologia nota.", primaryConditions: [] },
+    });
+  });
+
+  const section = createdReport.sections[0];
+  const patient = await page.evaluate(
+    async ([handle, reportId, sectionId]) => {
+      await handle.updateReportSection(reportId, sectionId, "Corretto");
+      return handle.refreshPatientSummary(reportId);
+    },
+    [api, createdReport.id, section.id] as [Api, string, string],
+  );
+
+  expect(summaryRequests).toHaveLength(1);
+  // The previous summary is not fed back in; the corrected text is.
+  expect(summaryRequests[0].patient).toMatchObject({
+    summary: "-",
+    pathologies: "-",
+  });
+  expect(JSON.stringify(summaryRequests[0].reports)).toContain("Corretto");
+  expect(patient).toMatchObject({
+    summary: "Nessuna patologia nota.",
+    pathologies: [],
+  });
 });

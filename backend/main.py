@@ -20,6 +20,7 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from openai import OpenAI
 import subprocess
@@ -447,6 +448,23 @@ def _log_operation_cost(
     )
 
 
+class TextGenerationError(Exception):
+    """The provider call failed or returned no text."""
+
+
+TEXT_GENERATION_FAILED_MESSAGE = (
+    "Il servizio di generazione non ha risposto. Riprova tra qualche istante."
+)
+
+
+@app.exception_handler(TextGenerationError)
+async def _text_generation_failed(_request: Any, _exc: TextGenerationError):
+    return JSONResponse(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        content={"detail": TEXT_GENERATION_FAILED_MESSAGE},
+    )
+
+
 def _responses_text(
     client: OpenAI,
     model: str,
@@ -494,9 +512,7 @@ def _responses_text(
             )
 
         # Extract text content from response
-        content = response.choices[0].message.content
-        return content.strip() if content else ""
-
+        content = (response.choices[0].message.content or "").strip()
     except Exception as e:
         _log_exception(
             "text_generation_failed",
@@ -505,7 +521,19 @@ def _responses_text(
             message_count=len(messages),
             operation=operation_name,
         )
-        return ""
+        raise TextGenerationError(operation_name) from e
+    if not content:
+        # e.g. the token budget ran out on reasoning: an empty answer is a
+        # failure, never a valid result that could overwrite saved data.
+        _log_event(
+            logging.ERROR,
+            "text_generation_empty",
+            model=model,
+            operation=operation_name,
+            reason=getattr(response.choices[0], "finish_reason", None),
+        )
+        raise TextGenerationError(operation_name)
+    return content
 
 
 class StructuredGenerationError(Exception):
@@ -1860,32 +1888,17 @@ def patient_summary(req: PatientSummaryRequest) -> Dict[str, Any]:
             "patient_summary_parse_failed",
             error_type=type(e).__name__,
         )
-        # Try to parse manually from structured text
-        lines = (text or "").strip().split("\n")
-        summary_text = ""
+        # Never hand back raw model text as a summary: the caller would save it.
+        raise TextGenerationError("Riassunto Paziente") from e
+    summary = parsed.get("summary")
+    conditions = parsed.get("primaryConditions")
+    if not isinstance(summary, str) or not summary.strip():
+        raise TextGenerationError("Riassunto Paziente")
+    if not isinstance(conditions, list):
         conditions = []
-
-        for line in lines:
-            line = line.strip()
-            if line.upper().startswith("RIASSUNTO:"):
-                summary_text = line[10:].strip()
-            elif line.upper().startswith("CONDIZIONI PRIMARIE:"):
-                conditions_text = line[20:].strip()
-                if conditions_text and conditions_text != "N/A":
-                    # Split by common delimiters
-                    conditions = [
-                        c.strip()
-                        for c in conditions_text.replace("-", ",").split(",")
-                        if c.strip()
-                    ]
-
-        parsed = {
-            "summary": summary_text or text or "",
-            "primaryConditions": conditions,
-        }
     return {
-        "summary": parsed.get("summary", ""),
-        "primaryConditions": parsed.get("primaryConditions", []),
+        "summary": summary.strip(),
+        "primaryConditions": [c for c in conditions if isinstance(c, str) and c.strip()],
     }
 
 
