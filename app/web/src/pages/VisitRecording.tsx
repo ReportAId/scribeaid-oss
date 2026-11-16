@@ -38,18 +38,14 @@ import {
   transcribeAudioBackup,
 } from "shared-browser";
 
+import { recoverTranscript } from "@/lib/transcript-recovery";
+
 // The live transcript has gaps: rebuild it from the whole-visit backup.
-// Falls back to the live text if the backup is missing or fails.
-async function transcriptFromBackup(live: string) {
-  try {
-    const recording = await readAudioBackup();
-    if (!recording) return live;
-    return (await transcribeAudioBackup(recording)) || live;
-  } catch {
-    console.error("Could not transcribe the audio backup");
-    return live;
-  }
-}
+const transcriptFromBackup = (live: string) =>
+  recoverTranscript(live, {
+    read: readAudioBackup,
+    transcribe: transcribeAudioBackup,
+  });
 
 export default function VisitRecording() {
   const params = useParams();
@@ -71,14 +67,20 @@ export default function VisitRecording() {
   const [warning, setWarning] = useState<{
     visitCheck: VisitCheck;
     transcription: string;
+    partial: boolean;
   } | null>(null);
   // Report generation failed for another reason (network, server, timeout).
   const [failure, setFailure] = useState<{
     transcription: string;
     confirmed: boolean;
+    partial: boolean;
     empty: boolean;
     message?: string;
   } | null>(null);
+  // The backup could not be transcribed: the doctor chooses what to do.
+  const [recoveryFailed, setRecoveryFailed] = useState<string | null>(null);
+  // The report was written from a live transcript known to have gaps.
+  const [partial, setPartial] = useState(false);
 
   // Lock edits when there is already a pending or existing report
   const locked =
@@ -86,8 +88,9 @@ export default function VisitRecording() {
 
   const visitId = visit?.id;
   const createReport = useCallback(
-    (transcription: string, confirmed: boolean) => {
+    (transcription: string, confirmed: boolean, partial = false) => {
       if (!visitId) return;
+      setPartial(partial);
       setWaitModalOpen(true);
       setProgress((previous) => ({
         phase: "writing",
@@ -100,7 +103,8 @@ export default function VisitRecording() {
         {
           onSuccess: () => {
             setProgress(null);
-            clearAudioBackup().catch(() => {});
+            // Keep the audio while the report misses part of the visit.
+            if (!partial) clearAudioBackup().catch(() => {});
           },
           onError: (error) => {
             setProgress(null);
@@ -108,11 +112,16 @@ export default function VisitRecording() {
             if (error instanceof NotMedicalContentError) {
               setNotVisitReason(error.message);
             } else if (error instanceof VisitCheckWarningError) {
-              setWarning({ visitCheck: error.visitCheck, transcription });
+              setWarning({
+                visitCheck: error.visitCheck,
+                transcription,
+                partial,
+              });
             } else {
               setFailure({
                 transcription,
                 confirmed,
+                partial,
                 empty: !transcription.trim(),
                 message:
                   error instanceof ReportGenerationError
@@ -125,6 +134,27 @@ export default function VisitRecording() {
       );
     },
     [visitId, newReport],
+  );
+
+  const recover = useCallback(
+    async (live: string) => {
+      setRecoveryFailed(null);
+      setProgress({ phase: "recovering", recovered: false });
+      setWaitModalOpen(true);
+      const result = await transcriptFromBackup(live);
+      if (result.status === "failed") {
+        setProgress(null);
+        setWaitModalOpen(false);
+        setRecoveryFailed(live);
+        return;
+      }
+      setProgress({
+        phase: "recovering",
+        recovered: result.status === "recovered",
+      });
+      createReport(result.text, false, result.status === "no-backup");
+    },
+    [createReport],
   );
 
   useEffect(() => {
@@ -146,17 +176,12 @@ export default function VisitRecording() {
       }),
       api.onTranscriptionComplete(async (content) => {
         transcribing.current = false;
-        let transcription = content;
-        if (liveProblem.current || !content.trim()) {
-          setProgress({ phase: "recovering", recovered: true });
-          setWaitModalOpen(true);
-          transcription = await transcriptFromBackup(content);
-        }
-        createReport(transcription, false);
+        if (liveProblem.current || !content.trim()) void recover(content);
+        else createReport(content, false);
       }),
     ];
     return () => unsub.forEach((u) => u());
-  }, [createReport]);
+  }, [createReport, recover]);
 
   if (isLoading) {
     return <PageShell>Caricamento della visita...</PageShell>;
@@ -175,6 +200,7 @@ export default function VisitRecording() {
         onOpenChange={setWaitModalOpen}
         createdReport={createdReport}
         progress={progress}
+        partial={partial}
       />
       <NotMedicalModal
         reason={notVisitReason}
@@ -186,7 +212,7 @@ export default function VisitRecording() {
         onConfirm={() => {
           if (!warning) return;
           setWarning(null);
-          createReport(warning.transcription, true);
+          createReport(warning.transcription, true, warning.partial);
         }}
       />
       <ReportFailedModal
@@ -197,7 +223,20 @@ export default function VisitRecording() {
         onRetry={() => {
           if (!failure) return;
           setFailure(null);
-          createReport(failure.transcription, failure.confirmed);
+          createReport(
+            failure.transcription,
+            failure.confirmed,
+            failure.partial,
+          );
+        }}
+      />
+      <RecoveryFailedModal
+        open={recoveryFailed != null}
+        onRetry={() => recoveryFailed != null && void recover(recoveryFailed)}
+        onUsePartial={() => {
+          if (recoveryFailed == null) return;
+          setRecoveryFailed(null);
+          createReport(recoveryFailed, false, true);
         }}
       />
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_2fr] justify-start">
@@ -222,7 +261,9 @@ function WaitModalOpen({
   onOpenChange,
   createdReport,
   progress,
+  partial,
 }: {
+  partial: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   createdReport?: ReportData & { visitCheck?: VisitCheck };
@@ -254,6 +295,12 @@ function WaitModalOpen({
           <DialogDescription>
             Il referto è stato creato con successo.
           </DialogDescription>
+          {partial && (
+            <p className="text-sm text-amber-700">
+              Il referto è stato scritto da una trascrizione incompleta: alcune
+              parti della visita potrebbero mancare. Rivedilo con attenzione.
+            </p>
+          )}
           {createdReport.visitCheck?.verdict === "dictation" && (
             <p className="text-sm text-amber-700">
               La registrazione sembra una dettatura senza il paziente: rivedi il
@@ -347,6 +394,43 @@ function ReportFailedModal({
             Chiudi
           </Button>
           {!empty && <Button onClick={onRetry}>Riprova</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RecoveryFailedModal({
+  open,
+  onRetry,
+  onUsePartial,
+}: {
+  open: boolean;
+  onRetry: () => void;
+  onUsePartial: () => void;
+}) {
+  // Not dismissable: closing it would drop the transcript without a choice.
+  return (
+    <Dialog open={open}>
+      <DialogContent
+        className="[&>button:last-child]:hidden"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Trascrizione incompleta</DialogTitle>
+          <DialogDescription>
+            La trascrizione in tempo reale ha perso alcune parti e il recupero
+            dalla registrazione completa non è riuscito. La registrazione è
+            conservata su questo dispositivo: puoi riprovare il recupero, oppure
+            generare il referto dalla trascrizione parziale.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onUsePartial}>
+            Genera con la trascrizione parziale
+          </Button>
+          <Button onClick={onRetry}>Riprova il recupero</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
