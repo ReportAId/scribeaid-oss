@@ -16,6 +16,11 @@ import { countUncertain } from "@/lib/uncertain";
 import { flushReportEdits, nextPaint } from "@/lib/report-autosave";
 import { useQueryClient } from "@tanstack/react-query";
 import { reportByIdQueryOptions } from "@/lib/queries/report-by-id";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertTriangle } from "lucide-react";
+
+const PRINT_NOT_SAVED_MESSAGE =
+  "Le modifiche non sono state salvate: il referto non è stato stampato. Controlla la connessione e riprova.";
 
 export default function ReportDetail() {
   const { reportId } = useParams();
@@ -62,15 +67,19 @@ function ReportDetailContent({ report }: { report: ReportData }) {
     isError: visitError,
   } = useVisitById(visitId);
   const [confirmPrint, setConfirmPrint] = useState(0);
+  const [notSaved, setNotSaved] = useState(false);
   const queryClient = useQueryClient();
 
   const onPrint = async () => {
     // Print what is on screen: save pending edits and read them back first.
-    await flushReportEdits();
-    const saved = await queryClient.fetchQuery(
+    // Never print edits that are not stored.
+    const saved = await flushReportEdits();
+    setNotSaved(!saved);
+    if (!saved) return;
+    const stored = await queryClient.fetchQuery(
       reportByIdQueryOptions(report.id),
     );
-    const uncertain = (saved?.sections ?? []).reduce(
+    const uncertain = (stored?.sections ?? []).reduce(
       (total, section) => total + countUncertain(section.content),
       0,
     );
@@ -92,6 +101,12 @@ function ReportDetailContent({ report }: { report: ReportData }) {
           setTimeout(() => window.print(), 300);
         }}
       />
+      {notSaved && (
+        <Alert variant="destructive" className="mb-4 print:hidden">
+          <AlertTriangle />
+          <AlertDescription>{PRINT_NOT_SAVED_MESSAGE}</AlertDescription>
+        </Alert>
+      )}
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_2fr] justify-start print:hidden">
         <div className="flex flex-col gap-4">
           <PatientSection visitId={visitId} />
