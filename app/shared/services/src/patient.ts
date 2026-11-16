@@ -67,17 +67,24 @@ export class PatientService implements IPatientService {
     );
   }
 
-  async getPatientSummary(patientId: string, reports: any[]) {
+  /** The stored summary, or one generated from `reports`; `fresh` always regenerates. */
+  async getPatientSummary(
+    patientId: string,
+    reports: any[],
+    { fresh = false }: { fresh?: boolean } = {},
+  ) {
     const patient = await this.repository.getById(patientId);
     if (!patient) throw new Error("Patient not found");
-    if (patient.summary && patient.pathologies) {
+    if (!fresh && patient.summary && patient.pathologies) {
       return {
         summary: patient.summary,
         pathologies: patient.pathologies,
       };
     }
     return await this.processor.generateSummary({
-      patient,
+      patient: fresh
+        ? { ...patient, summary: null, pathologies: null }
+        : patient,
       reports,
     });
   }
