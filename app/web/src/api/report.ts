@@ -9,6 +9,7 @@ export const report: Pick<
   | "getAllReports"
   | "getPdfReport"
   | "updateVisitAndCreateReport"
+  | "refreshPatientSummary"
 > = {
   getReportById: reportService.getReportById.bind(reportService),
   getReportByVisitId: reportService.getReportByVisitId.bind(reportService),
@@ -17,4 +18,6 @@ export const report: Pick<
   updateReportSection: reportService.updateReportSection.bind(reportService),
   updateVisitAndCreateReport:
     reportService.updateVisitAndCreateReport.bind(reportService),
+  refreshPatientSummary:
+    reportService.refreshPatientSummary.bind(reportService),
 };

@@ -218,6 +218,8 @@ export interface IReportService {
   getAllReports: IReportRepository["getAll"];
   updateReportSection: IReportRepository["updateSectionContent"];
   getPdfReport(reportId: string): Promise<ReportPDFData>;
+  /** Rebuild the patient's summary and conditions from their saved reports. */
+  refreshPatientSummary(reportId: string): Promise<PatientData>;
   updateVisitAndCreateReport({
     visitId,
     recordingUrl,
@@ -325,6 +327,7 @@ export interface IPatientService {
   getPatientSummary(
     patientId: string,
     reports: ReportData[],
+    options?: { fresh?: boolean },
   ): Promise<{
     summary: string;
     pathologies: string[];
@@ -493,6 +496,7 @@ export type Api = {
   getPdfReport: IReportService["getPdfReport"];
   updateReportSection: IReportService["updateReportSection"];
   updateVisitAndCreateReport: IReportService["updateVisitAndCreateReport"];
+  refreshPatientSummary: IReportService["refreshPatientSummary"];
 
   // Template
   getTemplateById: ITemplateService["getTemplateById"];

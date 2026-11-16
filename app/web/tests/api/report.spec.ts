@@ -161,3 +161,61 @@ test("get pdf report", async ({ page }) => {
   expect(pdfReport).toBeInstanceOf(Uint8Array);
   expect((pdfReport as Uint8Array).length).toBeGreaterThan(0);
 });
+
+test("a failing patient summary does not fail the saved report", async ({
+  page,
+}) => {
+  await mockBackend(page);
+  await page.route("**/patient/summary", (route) =>
+    route.fulfill({ status: 502, json: { detail: "down" } }),
+  );
+  const { api, createdVisit, createdReport } = await createVisitAndReport(
+    page,
+    "Lorem ipsum",
+  );
+  expect(createdReport).toMatchObject({ visitId: createdVisit.id });
+  const visit = await page.evaluate(
+    ([handle, visitId]) => handle.getVisit(visitId),
+    [api, createdVisit.id] as [Api, string],
+  );
+  expect(visit.reportId).toBe(createdReport.id);
+});
+
+test("refreshing the summary follows the saved report, not the old summary", async ({
+  page,
+}) => {
+  await mockBackend(page);
+  const { api, createdReport } = await createVisitAndReport(page, "Lorem");
+
+  const summaryRequests: {
+    patient: { summary: string; pathologies: string };
+    reports: { content: string }[];
+  }[] = [];
+  await page.route("**/patient/summary", (route) => {
+    summaryRequests.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { summary: "Nessuna patologia nota.", primaryConditions: [] },
+    });
+  });
+
+  const section = createdReport.sections[0];
+  const patient = await page.evaluate(
+    async ([handle, reportId, sectionId]) => {
+      await handle.updateReportSection(reportId, sectionId, "Corretto");
+      return handle.refreshPatientSummary(reportId);
+    },
+    [api, createdReport.id, section.id] as [Api, string, string],
+  );
+
+  expect(summaryRequests).toHaveLength(1);
+  // The previous summary is not fed back in; the corrected text is.
+  expect(summaryRequests[0].patient).toMatchObject({
+    summary: "-",
+    pathologies: "-",
+  });
+  expect(JSON.stringify(summaryRequests[0].reports)).toContain("Corretto");
+  expect(patient).toMatchObject({
+    summary: "Nessuna patologia nota.",
+    pathologies: [],
+  });
+});
