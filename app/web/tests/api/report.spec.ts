@@ -122,17 +122,18 @@ test("can update visit, create report and update patient", async ({ page }) => {
   );
   expect(fetchedVisit).toMatchObject({ transcription });
 
-  // get patient record and see if summary is updated
-  const fetchedPatient = await page.evaluate(
-    ([handle, visit]) => {
-      return handle.getPatient(visit.patientId);
-    },
-    [api, fetchedVisit] as [Api, typeof fetchedVisit],
-  );
-  expect(fetchedPatient).toMatchObject({
-    summary: "Familiarità per diabete e ipertensione.",
-    pathologies: ["Esiti di appendicectomia"],
-  });
+  // The patient summary is updated in the background, after the report
+  await expect
+    .poll(() =>
+      page.evaluate(([handle, visit]) => handle.getPatient(visit.patientId), [
+        api,
+        fetchedVisit,
+      ] as [Api, typeof fetchedVisit]),
+    )
+    .toMatchObject({
+      summary: "Familiarità per diabete e ipertensione.",
+      pathologies: ["Esiti di appendicectomia"],
+    });
 });
 
 test("stores the backend's report text as the report content", async ({
@@ -185,7 +186,22 @@ test("refreshing the summary follows the saved report, not the old summary", asy
   page,
 }) => {
   await mockBackend(page);
-  const { api, createdReport } = await createVisitAndReport(page, "Lorem");
+  const { api, createdVisit, createdReport } = await createVisitAndReport(
+    page,
+    "Lorem",
+  );
+  // Let the background refresh after creation finish first
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async ([handle, visitId]) => {
+          const visit = await handle.getVisit(visitId);
+          return (await handle.getPatient(visit.patientId))?.summary;
+        },
+        [api, createdVisit.id] as [Api, string],
+      ),
+    )
+    .toBe("Familiarità per diabete e ipertensione.");
 
   const summaryRequests: {
     patient: { summary: string; pathologies: string };

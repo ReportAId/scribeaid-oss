@@ -120,9 +120,10 @@ export class ReportService implements IReportService {
     // Attach report ID to the visit
     await this.visitService.addReportToVisit(visitId, createdReport.id);
 
-    // The report is saved: a failing summary must not turn it into an error,
-    // or a retry would create a second report.
-    await this.refreshPatientSummary(createdReport.id).catch((error) => {
+    // In the background: the doctor should not wait for it, and once the
+    // report is saved a failing summary must not turn it into an error (a
+    // retry would create a second report).
+    void this.refreshPatientSummary(createdReport.id).catch((error) => {
       console.warn("Patient summary not updated:", error);
     });
     return { ...createdReport, visitCheck };
