@@ -120,13 +120,24 @@ export class ReportService implements IReportService {
     // Attach report ID to the visit
     await this.visitService.addReportToVisit(visitId, createdReport.id);
 
-    // update patient summary
-    await this.updatePatientSummaryAfterVisit(visitId);
+    // In the background: the doctor should not wait for it, and once the
+    // report is saved a failing summary must not turn it into an error (a
+    // retry would create a second report).
+    void this.refreshPatientSummary(createdReport.id).catch((error) => {
+      console.warn("Patient summary not updated:", error);
+    });
     return { ...createdReport, visitCheck };
   }
 
-  private async updatePatientSummaryAfterVisit(visitId: string) {
-    const visit = await this.visitService.getVisit(visitId);
+  /**
+   * Rebuild the patient's summary and conditions from their reports as saved
+   * now, so they follow the doctor's corrections. The previous summary is not
+   * an input, so a corrected mistake cannot survive through it.
+   */
+  async refreshPatientSummary(reportId: string) {
+    const report = await this.repository.getById(reportId);
+    if (!report) throw new Error(`Report with ID ${reportId} not found`);
+    const visit = await this.visitService.getVisit(report.visitId);
     const patient = await this.patientService.getPatient(visit.patientId);
 
     if (!patient) {
@@ -137,8 +148,8 @@ export class ReportService implements IReportService {
       patient.id,
     );
     const allReports = await this.repository.getAll();
-    const reports = allReports.filter((report) =>
-      patientVisits.some((v) => v.id === report.visitId),
+    const reports = allReports.filter((r) =>
+      patientVisits.some((v) => v.id === r.visitId),
     );
     if (reports.length === 0) {
       throw new Error(`No reports found for patient with ID ${patient.id}`);
@@ -147,10 +158,10 @@ export class ReportService implements IReportService {
     const patientSummary = await this.patientService.getPatientSummary(
       patient.id,
       reports,
+      { fresh: true },
     );
 
-    // Save patient summary and pathologies
-    await this.patientService.updatePatientSummaryAndPathologies(
+    return await this.patientService.updatePatientSummaryAndPathologies(
       patient.id,
       patientSummary,
     );
