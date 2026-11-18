@@ -41,6 +41,8 @@ export {
 } from "./audio/backup";
 export { deleteAllData } from "./account";
 export { isServerStorage } from "./storage";
+export { getDeploymentSettings } from "./deployment-settings";
+export type { DeploymentSettings } from "./deployment-settings";
 
 // Re-export services
 export const audioService = _audioService;
