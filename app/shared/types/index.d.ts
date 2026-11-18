@@ -246,6 +246,8 @@ export type AppConfig = {
   patientIdentifier: PatientIdentifier;
   /** Ask the doctor to confirm the patient's consent before each visit. */
   requireConsent: boolean;
+  /** Printed at the top of every report (name, practice, address...). */
+  reportHeader: string;
 };
 
 export interface IConfigRepository {

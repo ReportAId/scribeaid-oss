@@ -1,6 +1,7 @@
 import { it } from "date-fns/locale";
 import { format } from "date-fns";
 import { useReportPrint } from "@/lib/queries/report-print";
+import { useAppConfig } from "@/lib/queries/app-config";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 // v9 deprecates the React code in the package root in favour of this subpath.
 import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
@@ -8,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 export function PrintView({ reportId }: { reportId: string }) {
   const { data: print, isLoading } = useReportPrint(reportId);
+  const header = useAppConfig().data?.reportHeader.trim();
   if (isLoading) {
     return <p>Caricamento in corso...</p>;
   }
@@ -58,16 +60,24 @@ export function PrintView({ reportId }: { reportId: string }) {
   }
 
   return (
-    <dl>
-      <Definition term="Nome" def={patientName} />
-      <Definition term="Codice Fiscale" def={patientFC} />
-      <Definition term="Data di nascita" def={patientBDay} />
-      <Definition term="Patologie Pregresse" def={patientPathologies} />
-      <Divider />
-      <Definition term="Riassunto" def={patientSummary} />
-      <Definition term="Data visita" def={visitDate} />
-      {reportDefsAndTerms}
-    </dl>
+    <>
+      {header && (
+        <>
+          <header className="whitespace-pre-line text-sm">{header}</header>
+          <Divider />
+        </>
+      )}
+      <dl>
+        <Definition term="Nome" def={patientName} />
+        <Definition term="Codice Fiscale" def={patientFC} />
+        <Definition term="Data di nascita" def={patientBDay} />
+        <Definition term="Patologie Pregresse" def={patientPathologies} />
+        <Divider />
+        <Definition term="Riassunto" def={patientSummary} />
+        <Definition term="Data visita" def={visitDate} />
+        {reportDefsAndTerms}
+      </dl>
+    </>
   );
 }
 

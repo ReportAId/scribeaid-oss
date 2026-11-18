@@ -100,5 +100,26 @@ test("keeps a config saved before the visit settings existed", async ({
     isConfigured: true,
     patientIdentifier: "email",
     requireConsent: true,
+    reportHeader: "",
+  });
+});
+
+test("saves the report header with the other settings", async ({ page }) => {
+  const api = await getApiHandle(page);
+  const header = "Dott. Eric Topol\nCardiologia\nVia Roma 1, Milano";
+  await page.evaluate(
+    async ([handle, header]) => {
+      await handle.setAppConfig({ greetingTemplate: "Ciao" });
+      await handle.setAppConfig({ reportHeader: header });
+    },
+    [api, header] as [Api, string],
+  );
+  const config = await page.evaluate(
+    (handle: Api) => handle.getAppConfig(),
+    api,
+  );
+  expect(config).toMatchObject({
+    greetingTemplate: "Ciao",
+    reportHeader: header,
   });
 });
