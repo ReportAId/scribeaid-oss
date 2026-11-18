@@ -5,12 +5,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppConfig } from "@/lib/queries/app-config";
 import { useEditAppConfig } from "@/lib/mutations/edit-app-config";
+import { useReportHeader } from "@/lib/queries/report-header";
 
 const REPORT_HEADER_MAX_LENGTH = 1000;
 
-// The text printed at the top of every report, one per doctor.
+// The text printed at the top of every report: the doctor's own, or the
+// deployment's when the operator set REPORT_HEADER.
 export function ReportHeaderSection() {
   const { data: config } = useAppConfig();
+  const { managed, header, isLoading } = useReportHeader();
   return (
     <PageSection>
       <div>
@@ -20,10 +23,20 @@ export function ReportHeaderSection() {
           contatti.
         </p>
       </div>
-      {config ? (
-        <ReportHeaderForm saved={config.reportHeader} />
-      ) : (
+      {!config || isLoading ? (
         <p className="mt-4">Caricamento...</p>
+      ) : managed ? (
+        <div className="mt-4 grid gap-2">
+          <p className="whitespace-pre-line rounded-md border bg-muted p-3 text-sm">
+            {header}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Impostata dall'amministratore per tutti i medici: non è modificabile
+            da qui.
+          </p>
+        </div>
+      ) : (
+        <ReportHeaderForm saved={config.reportHeader} />
       )}
     </PageSection>
   );

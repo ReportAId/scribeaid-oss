@@ -1,7 +1,7 @@
 import { it } from "date-fns/locale";
 import { format } from "date-fns";
 import { useReportPrint } from "@/lib/queries/report-print";
-import { useAppConfig } from "@/lib/queries/app-config";
+import { useReportHeader } from "@/lib/queries/report-header";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 // v9 deprecates the React code in the package root in favour of this subpath.
 import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 export function PrintView({ reportId }: { reportId: string }) {
   const { data: print, isLoading } = useReportPrint(reportId);
-  const header = useAppConfig().data?.reportHeader.trim();
+  const { header } = useReportHeader();
   if (isLoading) {
     return <p>Caricamento in corso...</p>;
   }

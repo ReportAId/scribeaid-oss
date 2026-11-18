@@ -2174,6 +2174,17 @@ def auth_me(
     }
 
 
+@app.get("/settings")
+@app.get("/api/settings")
+def deployment_settings() -> Dict[str, Any]:
+    """Settings an operator fixes for everyone on this deployment.
+
+    `reportHeader` is null when unset: each doctor then sets their own.
+    """
+    header = (os.getenv("REPORT_HEADER") or "").replace("\\n", "\n").strip()
+    return {"reportHeader": header or None}
+
+
 @app.get("/health")
 @app.get("/api/health")
 def health_check() -> Dict[str, Any]:
