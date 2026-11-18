@@ -67,16 +67,6 @@ export function PrintView({ reportId }: { reportId: string }) {
           <Field term="Paziente" def={patientName} />
           <Field term="Codice fiscale" def={patient?.fiscalCode || MISSING} />
           <Field term="Data di nascita" def={birthDate} />
-          <Field
-            className="col-span-3"
-            term="Patologie pregresse"
-            def={patient?.pathologies?.length ? patient.pathologies : MISSING}
-          />
-          <Field
-            className="col-span-3"
-            term="Riassunto"
-            def={patient?.summary || MISSING}
-          />
         </dl>
       </section>
 
@@ -104,31 +94,13 @@ export function PrintView({ reportId }: { reportId: string }) {
   );
 }
 
-function Field({
-  term,
-  def,
-  className,
-}: {
-  term: string;
-  def: string | string[];
-  className?: string;
-}) {
+function Field({ term, def }: { term: string; def: string }) {
   return (
-    <div className={className}>
+    <div>
       <dt className="text-[8pt] font-bold tracking-wider text-neutral-500 uppercase">
         {term}
       </dt>
-      <dd>
-        {Array.isArray(def) ? (
-          <ul>
-            {def.map((item, i) => (
-              <ListItem key={i}>{item}</ListItem>
-            ))}
-          </ul>
-        ) : (
-          <Text value={def} />
-        )}
-      </dd>
+      <dd>{def}</dd>
     </div>
   );
 }
