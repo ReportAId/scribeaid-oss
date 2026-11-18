@@ -10,6 +10,7 @@ export const appConfigSchema = z.object({
   doctorEmail: z.string(),
   patientIdentifier: z.enum(["email", "fiscalCode"]).default("email"),
   requireConsent: z.boolean().default(true),
+  reportHeader: z.string().default(""),
   isConfigured: z.boolean().optional(),
 });
 
@@ -38,6 +39,7 @@ export class ConfigRepository implements IConfigRepository {
       doctorEmail: "",
       patientIdentifier: "email",
       requireConsent: true,
+      reportHeader: "",
       isConfigured: false,
     };
   }

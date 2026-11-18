@@ -26,6 +26,7 @@ export class ConfigService implements IConfigService {
         doctorEmail: "",
         patientIdentifier: "email",
         requireConsent: true,
+        reportHeader: "",
       };
     }
     return config;
