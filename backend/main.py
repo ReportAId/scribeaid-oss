@@ -2179,10 +2179,14 @@ def auth_me(
 def deployment_settings() -> Dict[str, Any]:
     """Settings an operator fixes for everyone on this deployment.
 
-    `reportHeader` is null when unset: each doctor then sets their own.
+    `reportHeader` and `reportLogo` are null when unset: each doctor then sets
+    their own.
     """
     header = (os.getenv("REPORT_HEADER") or "").replace("\\n", "\n").strip()
-    return {"reportHeader": header or None}
+    logo = (os.getenv("REPORT_LOGO_URL") or "").strip()
+    if not logo.startswith(("https://", "data:image/")):
+        logo = ""
+    return {"reportHeader": header or None, "reportLogo": logo or None}
 
 
 @app.get("/health")
