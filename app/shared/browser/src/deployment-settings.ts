@@ -4,6 +4,8 @@ import { resolveApiBaseUrl } from "./backend-url";
 export type DeploymentSettings = {
   /** null: not fixed, each doctor sets their own. */
   reportHeader: string | null;
+  /** Logo URL (https or data:image) for everyone; null when not fixed. */
+  reportLogo: string | null;
 };
 
 export async function getDeploymentSettings(): Promise<DeploymentSettings> {
@@ -14,6 +16,10 @@ export async function getDeploymentSettings(): Promise<DeploymentSettings> {
     reportHeader:
       typeof data.reportHeader === "string" && data.reportHeader.trim()
         ? data.reportHeader
+        : null,
+    reportLogo:
+      typeof data.reportLogo === "string" && data.reportLogo
+        ? data.reportLogo
         : null,
   };
 }

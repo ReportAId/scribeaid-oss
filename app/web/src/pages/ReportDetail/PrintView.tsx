@@ -13,7 +13,7 @@ const MISSING = "Non disponibile";
 /** The report as printed or saved to PDF: an A4 page with the header on top. */
 export function PrintView({ reportId }: { reportId: string }) {
   const { data: print, isLoading } = useReportPrint(reportId);
-  const { header } = useReportHeader();
+  const { header, logo } = useReportHeader();
   const { data: doctor } = useCurrentDoctor();
   if (isLoading) {
     return <p>Caricamento in corso...</p>;
@@ -38,9 +38,20 @@ export function PrintView({ reportId }: { reportId: string }) {
       {/* A4 with room for the browser's own page header and footer. */}
       <style>{`@page { size: A4; margin: 16mm 16mm 18mm; }`}</style>
 
-      {header && (
-        <header className="mb-6 border-b-2 border-neutral-800 pb-3 whitespace-pre-line text-[9.5pt] leading-snug first-line:text-[12pt] first-line:font-bold">
-          {header}
+      {(header || logo) && (
+        <header className="mb-6 flex items-center gap-5 border-b-2 border-neutral-800 pb-3">
+          {logo && (
+            <img
+              src={logo}
+              alt=""
+              className="max-h-[20mm] max-w-[60mm] object-contain"
+            />
+          )}
+          {header && (
+            <p className="whitespace-pre-line text-[9.5pt] leading-snug first-line:text-[12pt] first-line:font-bold">
+              {header}
+            </p>
+          )}
         </header>
       )}
 

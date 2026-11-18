@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAppConfig } from "@/lib/queries/app-config";
 import { useEditAppConfig } from "@/lib/mutations/edit-app-config";
 import { useReportHeader } from "@/lib/queries/report-header";
+import { logoDataUrl } from "@/lib/logo-image";
 
 const REPORT_HEADER_MAX_LENGTH = 1000;
 
@@ -13,7 +14,7 @@ const REPORT_HEADER_MAX_LENGTH = 1000;
 // deployment's when the operator set REPORT_HEADER.
 export function ReportHeaderSection() {
   const { data: config } = useAppConfig();
-  const { managed, header, isLoading } = useReportHeader();
+  const { managed, header, logo, isLoading } = useReportHeader();
   return (
     <PageSection>
       <div>
@@ -27,16 +28,20 @@ export function ReportHeaderSection() {
         <p className="mt-4">Caricamento...</p>
       ) : managed ? (
         <div className="mt-4 grid gap-2">
-          <p className="whitespace-pre-line rounded-md border bg-muted p-3 text-sm">
-            {header}
-          </p>
+          <div className="flex items-center gap-4 rounded-md border bg-muted p-3 text-sm">
+            {logo && <LogoPreview src={logo} />}
+            <p className="whitespace-pre-line">{header}</p>
+          </div>
           <p className="text-xs text-muted-foreground">
             Impostata dall'amministratore per tutti i medici: non è modificabile
             da qui.
           </p>
         </div>
       ) : (
-        <ReportHeaderForm saved={config.reportHeader} />
+        <>
+          <ReportHeaderForm saved={config.reportHeader} />
+          <ReportLogoForm saved={config.reportLogo} />
+        </>
       )}
     </PageSection>
   );
@@ -83,5 +88,75 @@ function ReportHeaderForm({ saved }: { saved: string }) {
         )}
       </div>
     </form>
+  );
+}
+
+function LogoPreview({ src }: { src: string }) {
+  return (
+    <img
+      src={src}
+      alt="Logo del referto"
+      className="max-h-16 max-w-48 object-contain"
+    />
+  );
+}
+
+function ReportLogoForm({ saved }: { saved: string }) {
+  const { mutate, isPending, error } = useEditAppConfig();
+  const [invalid, setInvalid] = useState(false);
+
+  return (
+    <div className="mt-6 grid gap-2">
+      <Label htmlFor="report-logo">Logo</Label>
+      <div className="flex flex-wrap items-center gap-3">
+        {saved ? (
+          <LogoPreview src={saved} />
+        ) : (
+          <p className="text-sm text-muted-foreground">Nessun logo.</p>
+        )}
+        <Button asChild variant="outline" disabled={isPending}>
+          <label htmlFor="report-logo" className="cursor-pointer">
+            {saved ? "Cambia logo" : "Carica logo"}
+          </label>
+        </Button>
+        <input
+          id="report-logo"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          className="sr-only"
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            try {
+              setInvalid(false);
+              mutate({ reportLogo: await logoDataUrl(file) });
+            } catch {
+              setInvalid(true);
+            }
+          }}
+        />
+        {saved && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isPending}
+            onClick={() => mutate({ reportLogo: "" })}
+          >
+            Rimuovi
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        PNG, JPEG, WebP o SVG. Stampato accanto all'intestazione.
+      </p>
+      {(invalid || error) && (
+        <p className="text-sm text-destructive">
+          {invalid
+            ? "Immagine non valida o troppo grande."
+            : "Non è stato possibile salvare il logo."}
+        </p>
+      )}
+    </div>
   );
 }

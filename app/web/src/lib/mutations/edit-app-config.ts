@@ -6,7 +6,10 @@ import { appConfigQueryOptions } from "../queries/app-config";
 export const editAppConfigMutationOptions = mutationOptions({
   async mutationFn(
     input: Partial<
-      Pick<AppConfig, "patientIdentifier" | "requireConsent" | "reportHeader">
+      Pick<
+        AppConfig,
+        "patientIdentifier" | "requireConsent" | "reportHeader" | "reportLogo"
+      >
     >,
   ) {
     const api = getApi();

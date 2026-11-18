@@ -248,6 +248,8 @@ export type AppConfig = {
   requireConsent: boolean;
   /** Printed at the top of every report (name, practice, address...). */
   reportHeader: string;
+  /** Logo printed next to the header, as a data URL; "" for none. */
+  reportLogo: string;
 };
 
 export interface IConfigRepository {

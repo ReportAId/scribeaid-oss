@@ -176,6 +176,7 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `OPENAI_MODEL`                                    | `gpt-4.1`                       | Patient summary and other helpers                                             |
 | `OPENAI_TRANSCRIPTION_MODEL`                      | `gpt-transcribe`                | Speech-to-text                                                                |
 | `REPORT_HEADER`                                   | empty                           | Report header for everyone (`\n` for new lines); empty: each doctor sets it   |
+| `REPORT_LOGO_URL`                                 | empty                           | Report logo for everyone (`https://` or `data:image/` URL)                    |
 | `TRANSCRIPTION_BASE_URL`, `TRANSCRIPTION_API_KEY` | unset                           | Self-hosted speech-to-text, see below                                         |
 | `STORAGE_MODE`                                    | `local`                         | `postgres` to store clinical data in PostgreSQL                               |
 | `DATABASE_URL`                                    | unset                           | `postgresql+psycopg://…`, with `STORAGE_MODE=postgres`                        |
