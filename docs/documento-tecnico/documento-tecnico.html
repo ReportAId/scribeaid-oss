@@ -1,0 +1,814 @@
+<!doctype html>
+<!--
+  Documento tecnico ScribeAId (sorgente del PDF).
+  Per rigenerare il PDF, dalla radice del repository:
+    node docs/documento-tecnico/build-pdf.mjs
+  Serve Chromium tramite Playwright (già presente tra le dipendenze di app/web).
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documento tecnico ScribeAId</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Grotesk:wght@500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1f2937;
+    --strong: #111111;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --surface: #f9fafb;
+    --slate: #2d3749;
+    --brand: #178b3f;
+    --brand-dark: #126730;
+    --brand-quiet: #e3f2e8;
+    --brand-light: #a4edb5;
+    --warn-bg: #fef6e0;
+    --warn-ink: #7a5300;
+  }
+
+  @page {
+    size: A4;
+    margin: 16mm 17mm 15mm 17mm;
+    @bottom-left {
+      content: "Documento tecnico · ScribeAId";
+      font-family: "DM Sans", sans-serif;
+      font-size: 7.5pt;
+      color: #6b7280;
+    }
+    @bottom-right {
+      content: counter(page);
+      font-family: "DM Sans", sans-serif;
+      font-size: 7.5pt;
+      color: #6b7280;
+    }
+  }
+  @page :first {
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: "DM Sans", "Inter", system-ui, sans-serif;
+    font-size: 9.3pt;
+    line-height: 1.47;
+    font-optical-sizing: auto;
+  }
+  @media screen {
+    body { background: #eef0f2; padding: 24px 0; }
+    main { max-width: 210mm; margin: 0 auto; background: #fff; padding: 16mm 17mm;
+           box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  }
+
+  h1, h2, h3, h4 { font-family: "Space Grotesk", "DM Sans", sans-serif; color: var(--strong);
+                   letter-spacing: -0.01em; }
+  h2 { font-size: 15pt; margin: 0 0 3mm; padding-top: 1mm; break-after: avoid; }
+  h2 .num { color: var(--brand); margin-right: 2.5mm; }
+  h3 { font-size: 11pt; margin: 5mm 0 1.8mm; break-after: avoid; }
+  h3 .num { color: var(--muted); margin-right: 2mm; font-weight: 500; }
+  h4 { font-size: 9.8pt; margin: 4mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; text-align: left; }
+  ul, ol { margin: 0 0 2.6mm; padding-left: 5mm; }
+  li { margin: 0 0 1.1mm; }
+  li::marker { color: var(--brand); }
+  strong { color: var(--strong); font-weight: 600; }
+  a { color: var(--brand-dark); text-decoration: none; }
+  code, .mono { font-family: "Geist Mono", ui-monospace, monospace; font-size: 0.86em;
+                background: var(--surface); border: 1px solid var(--border); border-radius: 3px;
+                padding: 0 1mm; color: var(--strong); white-space: nowrap; }
+  pre { font-family: "Geist Mono", ui-monospace, monospace; font-size: 7.8pt; line-height: 1.5;
+        background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+        padding: 2.5mm 3mm; margin: 0 0 3mm; white-space: pre-wrap; break-inside: avoid; }
+
+  .cover { break-after: page; }
+  section.chapter { margin-top: 7mm; }
+  section.chapter.first { margin-top: 0; }
+  section.chapter.flow { margin-top: 0; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; margin: 1mm 0 3.2mm; font-size: 8.3pt;
+          line-height: 1.4; break-inside: auto; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { text-align: left; font-weight: 600; color: var(--strong); background: var(--surface);
+       border-bottom: 1px solid #d1d5db; padding: 1.4mm 2mm; vertical-align: bottom; }
+  td { border-bottom: 1px solid var(--border); padding: 1.3mm 2mm; vertical-align: top; }
+  td code, th code { white-space: normal; word-break: break-word; }
+  table.kv td:first-child { width: 34%; color: var(--muted); }
+  table.kv td:first-child strong { color: var(--strong); }
+  .yes { color: var(--brand); font-weight: 700; }
+  .dim { color: var(--muted); }
+
+  /* Callouts */
+  .callout { border-left: 3px solid var(--brand); background: var(--brand-quiet);
+             border-radius: 0 4px 4px 0; padding: 2.6mm 3.6mm; margin: 2mm 0 3.6mm;
+             break-inside: avoid; }
+  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+  .callout .title { font-family: "Space Grotesk", sans-serif; font-weight: 600; color: var(--brand-dark);
+                    margin-bottom: 1mm; display: block; }
+  .callout.warn { border-left-color: #d99a00; background: var(--warn-bg); }
+  .callout.warn .title { color: var(--warn-ink); }
+  .callout.neutral { border-left-color: var(--slate); background: var(--surface); }
+  .callout.neutral .title { color: var(--slate); }
+
+  /* Figures */
+  figure { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid var(--border);
+               border-radius: 5px; }
+  figure.narrow img { width: 78%; margin: 0 auto; }
+  figure.narrow figcaption { width: 78%; margin-left: auto; margin-right: auto; }
+  figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.6mm; }
+  figcaption b { color: var(--ink); font-weight: 600; }
+
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; align-items: start; }
+  .shots figure { margin: 1mm 0 3mm; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; }
+  .steps > li { counter-increment: step; position: relative; padding-left: 8mm; margin-bottom: 2mm; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.2mm;
+                        width: 5mm; height: 5mm; border-radius: 50%; background: var(--brand);
+                        color: #fff; font-size: 7.5pt; font-weight: 700; text-align: center;
+                        line-height: 5mm; font-family: "Space Grotesk", sans-serif; }
+  .pill { display: inline-block; font-size: 7.4pt; font-weight: 600; padding: 0.2mm 1.6mm;
+          border-radius: 99px; background: var(--brand-quiet); color: var(--brand-dark);
+          white-space: nowrap; }
+  .pill.grey { background: #eef0f2; color: var(--slate); }
+  .pill.amber { background: var(--warn-bg); color: var(--warn-ink); }
+  .pill.red { background: #fde8e8; color: #9b1c1c; }
+
+  /* Cover */
+  .cover { height: 262mm; display: flex; flex-direction: column; }
+  .cover .logo { width: 62mm; margin-bottom: 26mm; }
+  .cover .kicker { font-family: "Space Grotesk", sans-serif; font-weight: 600; font-size: 9pt;
+                   letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
+  .cover h1 { font-size: 34pt; line-height: 1.05; margin: 2mm 0 4mm; }
+  .cover .subtitle { font-size: 12.5pt; color: var(--slate); max-width: 150mm; line-height: 1.4;
+                     margin-bottom: 10mm; }
+  .cover table.props { width: 120mm; font-size: 8.6pt; margin: 0 0 9mm; }
+  .cover table.props td { padding: 1.3mm 2mm; border-bottom: 1px solid var(--border); }
+  .cover table.props td:first-child { color: var(--muted); width: 40mm; }
+  .toc { font-size: 8.8pt; columns: 2; column-gap: 10mm; }
+  .toc .h { font-family: "Space Grotesk", sans-serif; font-weight: 600; color: var(--strong);
+            font-size: 10pt; margin-bottom: 2mm; column-span: all; }
+  .toc ol { list-style: none; padding: 0; margin: 0; }
+  .toc li { margin: 0 0 1.2mm; break-inside: avoid; }
+  .toc li span { color: var(--brand); font-weight: 600; display: inline-block; width: 6mm; }
+  .toc li.sub { padding-left: 6mm; color: var(--muted); font-size: 8.2pt; }
+  .toc li.sub span { color: var(--muted); font-weight: 500; width: 8mm; }
+  .cover .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end;
+                 border-top: 1px solid var(--border); padding-top: 3mm; font-size: 7.8pt;
+                 color: var(--muted); }
+  .cover .bar { height: 2.2mm; width: 26mm; background: linear-gradient(90deg, var(--brand), var(--brand-light));
+                border-radius: 2mm; margin-bottom: 6mm; }
+
+  /* SVG diagram text */
+  svg text { font-family: "DM Sans", sans-serif; }
+  svg .t { font-size: 11px; fill: #111; font-weight: 600; }
+  svg .s { font-size: 9px; fill: #4b5563; }
+  svg .l { font-size: 9px; fill: #126730; font-weight: 600; }
+  svg .g { font-size: 9px; fill: #6b7280; }
+  svg .halo { paint-order: stroke fill; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  svg .zone { font-size: 10px; font-weight: 700; letter-spacing: .06em; fill: #2d3749; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============================ COPERTINA ============================ -->
+<section class="cover">
+  <img class="logo" src="../assets/scribeaid-logo.png" alt="ScribeAId">
+  <div class="bar"></div>
+  <div class="kicker">Documentazione tecnica</div>
+  <h1>Documento tecnico</h1>
+  <div class="subtitle">ScribeAId, lo scriba clinico open source: architettura, flusso dei dati, requisiti di installazione, sicurezza e aspetti regolatori.</div>
+
+  <table class="props">
+    <tr><td>Prodotto</td><td><strong>ScribeAId</strong> (repository <code>scribeaid-oss</code>)</td></tr>
+    <tr><td>Riferimento software</td><td>Ramo <code>main</code>, commit <code>51d3ad2</code> del 18 novembre 2026</td></tr>
+    <tr><td>Versione documento</td><td>1.0 del 25 novembre 2026</td></tr>
+    <tr><td>Redatto da</td><td>ReportAId</td></tr>
+    <tr><td>Licenza del software</td><td>GNU Affero General Public License v3.0</td></tr>
+    <tr><td>Contatti</td><td>scribeaid@reportaid.ai</td></tr>
+  </table>
+
+  <div class="toc">
+    <div class="h">Indice</div>
+    <ol>
+      <li><span>1</span>Descrizione applicazione</li>
+      <li><span>2</span>Panoramica della soluzione</li>
+      <li class="sub"><span>2.1</span>Componenti applicativi</li>
+      <li class="sub"><span>2.2</span>Servizi di intelligenza artificiale</li>
+      <li class="sub"><span>2.3</span>Modalità di installazione</li>
+      <li><span>3</span>Architettura e flusso dei dati</li>
+      <li class="sub"><span>3.1</span>Architettura di installazione</li>
+      <li class="sub"><span>3.2</span>Una visita, passo per passo</li>
+      <li class="sub"><span>3.3</span>Generazione del referto e controlli di qualità</li>
+      <li class="sub"><span>3.4</span>Template e output del referto</li>
+      <li><span>4</span>Dati trattati e sovranità dei dati</li>
+      <li class="sub"><span>4.1</span>Categorie di dati e percorsi</li>
+      <li class="sub"><span>4.2</span>Modello dati e isolamento</li>
+      <li class="sub"><span>4.3</span>Configurazioni di riferimento</li>
+      <li><span>5</span>Requisiti tecnici</li>
+      <li class="sub"><span>5.1</span>Specifiche del server ScribeAId</li>
+      <li class="sub"><span>5.2</span>Trascrizione on-premise (opzionale)</li>
+      <li class="sub"><span>5.3</span>Software e dipendenze</li>
+      <li class="sub"><span>5.4</span>Rete</li>
+      <li class="sub"><span>5.5</span>Postazioni di lavoro</li>
+      <li><span>6</span>Sicurezza e autenticazione</li>
+      <li><span>7</span>Installazione e continuità operativa</li>
+      <li><span>8</span>Aspetti regolatori e responsabilità</li>
+      <li><span>9</span>Licenza e supporto</li>
+      <li><span>A</span>Appendice: configurazione ed endpoint</li>
+    </ol>
+  </div>
+
+  <div class="foot">
+    <div>Documento destinato a referenti IT, sicurezza e protezione dei dati delle strutture sanitarie.</div>
+    <div>© 2026 ReportAId</div>
+  </div>
+</section>
+
+<!-- ============================ 1 ============================ -->
+<section class="chapter first">
+  <h2><span class="num">1</span>Descrizione applicazione</h2>
+  <p>ScribeAId è uno <strong>scriba clinico open source</strong>. Registra la visita medico-paziente, la trascrive mentre la visita è in corso e, al termine, genera una <strong>bozza di referto strutturato</strong> secondo il template scelto dal medico. Il medico rivede, corregge e approva il referto prima di utilizzarlo: il sistema produce una bozza, la responsabilità del documento resta al medico.</p>
+  <p>ScribeAId è pensato per essere installato dalla struttura sanitaria sulla propria infrastruttura, on-premise o in un cloud privato, e per collegarsi ai modelli di intelligenza artificiale scelti dalla struttura: servizi cloud compatibili con le API OpenAI, anche con residenza dei dati nell'Unione Europea, oppure modelli eseguiti su hardware proprio. Prompt e trascrizione sono configurati per la <strong>lingua italiana</strong>.</p>
+
+  <div class="callout">
+    <span class="title">In sintesi</span>
+    <ul>
+      <li><strong>Installazione nel perimetro del cliente.</strong> Applicazione, backend e database girano sull'infrastruttura della struttura. Nella configurazione self-hosted descritta in questo documento nessun dato clinico transita per sistemi di ReportAId.</li>
+      <li><strong>Trascrizione in tempo quasi reale.</strong> L'audio viaggia a blocchi di 5 secondi e torna come testo durante la visita.</li>
+      <li><strong>Referto fedele e strutturato.</strong> Sezioni definite dal template, regole di fedeltà alla trascrizione, parole incerte marcate con <code>[?]</code>, verifica preliminare che la registrazione sia una visita.</li>
+      <li><strong>Due soli servizi esterni, entrambi sostituibili.</strong> Speech-to-text e modello linguistico si configurano con variabili d'ambiente, senza modifiche al codice. La trascrizione può restare interamente on-premise.</li>
+      <li><strong>Accesso tramite Single Sign-On</strong> con l'identity provider della struttura (OpenID Connect).</li>
+      <li><strong>Codice aperto</strong> con licenza AGPL-3.0, senza licenze per utente.</li>
+    </ul>
+  </div>
+
+<!-- ============================ 2 ============================ -->
+  <h2 style="margin-top:7mm"><span class="num">2</span>Panoramica della Soluzione</h2>
+  <p>ScribeAId adotta un'architettura <strong>modulare a componenti containerizzati</strong>. Tutti i componenti applicativi sono eseguiti nel perimetro del cliente; gli unici servizi esterni sono i modelli di intelligenza artificiale e, se esterno, l'identity provider. Ogni componente espone un'interfaccia stabile: si può installare l'intera soluzione oppure usarne una parte, per esempio il solo backend come API di generazione dei referti, o il solo servizio di trascrizione come endpoint compatibile OpenAI.</p>
+
+  <figure>
+    <svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Panoramica: rete del cliente e servizi esterni">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2d3749"/></marker>
+        <marker id="a1g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#178b3f"/></marker>
+      </defs>
+      <rect x="4" y="4" width="476" height="242" rx="10" fill="#f4faf6" stroke="#178b3f" stroke-dasharray="5 4"/>
+      <text x="18" y="24" class="zone">RETE DEL CLIENTE</text>
+      <rect x="500" y="4" width="196" height="242" rx="10" fill="#f9fafb" stroke="#9ca3af" stroke-dasharray="5 4"/>
+      <text x="514" y="24" class="zone">SERVIZI ESTERNI</text>
+      <text x="514" y="37" class="g">scelti e contrattualizzati dal cliente</text>
+
+      <rect x="18" y="60" width="122" height="64" rx="8" fill="#fff" stroke="#d1d5db"/>
+      <text x="79" y="85" text-anchor="middle" class="t">Postazione medico</text>
+      <text x="79" y="100" text-anchor="middle" class="s">browser + microfono</text>
+      <text x="79" y="113" text-anchor="middle" class="s">nessuna installazione</text>
+
+      <rect x="172" y="38" width="292" height="198" rx="9" fill="#fff" stroke="#2d3749"/>
+      <text x="186" y="56" class="t">Server ScribeAId</text>
+      <text x="292" y="56" class="g">container Docker</text>
+
+      <rect x="186" y="66" width="264" height="38" rx="6" fill="#e3f2e8" stroke="#178b3f"/>
+      <text x="318" y="82" text-anchor="middle" class="t">Reverse proxy + login proxy</text>
+      <text x="318" y="96" text-anchor="middle" class="s">TLS · instradamento · login OIDC</text>
+
+      <rect x="186" y="120" width="124" height="42" rx="6" fill="#fff" stroke="#d1d5db"/>
+      <text x="248" y="138" text-anchor="middle" class="t">Web app</text>
+      <text x="248" y="152" text-anchor="middle" class="s">React, file statici</text>
+
+      <rect x="326" y="120" width="124" height="42" rx="6" fill="#fff" stroke="#2d3749"/>
+      <text x="388" y="138" text-anchor="middle" class="t">Backend</text>
+      <text x="388" y="152" text-anchor="middle" class="s">FastAPI</text>
+
+      <rect x="186" y="180" width="124" height="44" rx="6" fill="#fff" stroke="#9ca3af" stroke-dasharray="4 3"/>
+      <text x="248" y="198" text-anchor="middle" class="t">ASR MedWhisper</text>
+      <text x="248" y="212" text-anchor="middle" class="s">opzionale, on-premise</text>
+
+      <rect x="326" y="180" width="124" height="44" rx="6" fill="#fff" stroke="#d1d5db"/>
+      <text x="388" y="198" text-anchor="middle" class="t">PostgreSQL</text>
+      <text x="388" y="212" text-anchor="middle" class="s">dati clinici</text>
+
+      <rect x="514" y="62" width="168" height="44" rx="6" fill="#fff" stroke="#d1d5db"/>
+      <text x="598" y="81" text-anchor="middle" class="t">Identity provider</text>
+      <text x="598" y="95" text-anchor="middle" class="s">OIDC (es. Entra ID, Keycloak)</text>
+
+      <rect x="514" y="118" width="168" height="44" rx="6" fill="#fff" stroke="#d1d5db"/>
+      <text x="598" y="137" text-anchor="middle" class="t">Speech-to-text</text>
+      <text x="598" y="151" text-anchor="middle" class="s">se non on-premise</text>
+
+      <rect x="514" y="180" width="168" height="44" rx="6" fill="#fff" stroke="#d1d5db"/>
+      <text x="598" y="199" text-anchor="middle" class="t">Modello linguistico (LLM)</text>
+      <text x="598" y="213" text-anchor="middle" class="s">verifica e generazione referto</text>
+
+      <path d="M140,85 L182,85" stroke="#178b3f" stroke-width="1.8" fill="none" marker-end="url(#a1g)"/>
+      <text x="145" y="79" class="l">HTTPS</text><text x="150" y="99" class="l">WSS</text>
+      <path d="M248,104 L248,116" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a1)"/>
+      <path d="M388,104 L388,116" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a1)"/>
+      <path d="M388,162 L388,176" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a1)"/>
+      <path d="M326,152 L304,177" stroke="#2d3749" stroke-width="1.2" fill="none" stroke-dasharray="3 2" marker-end="url(#a1)"/>
+      <path d="M450,84 L510,84" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a1)"/>
+      <text x="470" y="79" class="g halo">OIDC</text>
+      <path d="M450,134 L510,134" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a1)"/>
+      <text x="468" y="129" class="g halo">audio</text>
+      <path d="M450,150 C482,150 480,200 510,200" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a1)"/>
+      <text x="487" y="174" class="g halo">testo</text>
+    </svg>
+    <figcaption><b>Figura 1.</b> Panoramica: i componenti applicativi e i dati clinici restano nella rete del cliente; verso l'esterno escono solo le chiamate ai servizi di IA scelti dal cliente (l'audio solo se la trascrizione non è on-premise).</figcaption>
+  </figure>
+
+  <h3><span class="num">2.1</span>Componenti applicativi</h3>
+  <table>
+    <thead><tr><th style="width:23%">Componente</th><th style="width:30%">Tecnologia</th><th>Ruolo</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Web app</strong></td><td>React; immagine <code>scribeaid-web</code>, file statici</td><td>Interfaccia del medico: visite, registrazione, revisione e modifica del referto, impostazioni e template.</td></tr>
+      <tr><td><strong>Backend</strong></td><td>Python, FastAPI; immagine <code>scribeaid-backend</code></td><td>Trascrizione in streaming e da file, verifica della visita, generazione del referto, API dei dati clinici <code>/api/v1</code>.</td></tr>
+      <tr><td><strong>Database</strong></td><td>PostgreSQL 15+ (17 nella configurazione fornita)</td><td>Medici, impostazioni, template, pazienti, visite e referti. Migrazioni con Alembic.</td></tr>
+      <tr><td><strong>Reverse proxy</strong></td><td>Caddy 2, oppure il proxy già in uso presso il cliente</td><td>Terminazione TLS, instradamento su un'unica origine, verifica del login su ogni richiesta.</td></tr>
+      <tr><td><strong>Login proxy</strong></td><td>oauth2-proxy</td><td>Autenticazione OpenID Connect verso l'identity provider del cliente; inoltra l'identità al backend.</td></tr>
+      <tr><td><strong>ASR</strong> <span class="pill grey">opzionale</span></td><td>FastAPI + faster-whisper (CTranslate2); immagine <code>scribeaid-asr</code></td><td>Speech-to-text on-premise con il modello MedWhisper, esposto come API compatibile OpenAI.</td></tr>
+      <tr><td><strong>Shell desktop</strong> <span class="pill amber">sperimentale</span></td><td>Electron</td><td>Applicazione desktop che carica la stessa web app.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="chapter flow" style="margin-top:4mm">
+  <h3><span class="num">2.2</span>Servizi di intelligenza artificiale</h3>
+  <p>ScribeAId usa due tipi di modello: uno <strong>speech-to-text</strong>, che riceve l'audio, e un <strong>modello linguistico</strong>, che riceve testo. Le due configurazioni sono indipendenti (<code>TRANSCRIPTION_BASE_URL</code> e <code>OPENAI_BASE_URL</code>): si può, per esempio, tenere l'audio on-premise e usare per il testo un modello cloud in UE.</p>
+  <table>
+    <thead><tr><th style="width:20%">Funzione</th><th style="width:32%">Dati inviati al modello</th><th style="width:20%">Modello predefinito</th><th>Alternative</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Trascrizione</strong></td><td>Audio della visita: blocchi da 5 s convertiti in WAV 16 kHz mono; in caso di recupero, la registrazione intera in segmenti da 10 minuti</td><td><code>gpt-transcribe</code></td><td>Qualsiasi endpoint compatibile OpenAI; MedWhisper on-premise tramite <code>asr/</code></td></tr>
+      <tr><td><strong>Verifica della visita</strong></td><td>Primi 4.000 caratteri della trascrizione</td><td><code>gpt-4.1-mini</code></td><td rowspan="3">Qualsiasi provider compatibile OpenAI, per esempio Azure OpenAI in una regione UE. Un modello locale richiede un gateway che implementi la Responses API (vedi 4.3).</td></tr>
+      <tr><td><strong>Generazione del referto</strong></td><td>Trascrizione, note del medico, titoli e descrizioni delle sezioni del template</td><td><code>gpt-5</code>, reasoning effort <code>low</code></td></tr>
+      <tr><td><strong>Riassunto del paziente</strong></td><td>Nome, cognome e data di nascita del paziente, testo dei suoi referti</td><td><code>gpt-4.1</code></td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout neutral">
+    <span class="title">MedWhisper, il modello di trascrizione on-premise</span>
+    <p>MedWhisper è un modello di riconoscimento vocale per l'italiano clinico, addestrato e pubblicato da ReportAId su Hugging Face (<code>ReportAId/medwhisper-large-v3-ita</code>) con licenza AGPL-3.0. Deriva da <code>openai/whisper-large-v3-turbo</code> (0,8 miliardi di parametri) e su un insieme di test clinico separato ottiene un <strong>Word Error Rate del 4,5%</strong>, contro il 7,9% del modello di base (riduzione relativa di circa il 43%). È un progetto distinto da ScribeAId e non è necessario per usarlo: è il modo per tenere l'audio, il dato più sensibile del sistema, all'interno della propria infrastruttura.</p>
+  </div>
+
+  <h3><span class="num">2.3</span>Modalità di installazione</h3>
+  <ul>
+    <li><strong>Server singolo con Docker Compose</strong> (<code>docker-compose.prod.yml</code>), per la produzione di una struttura o di un reparto: reverse proxy Caddy con certificato Let's Encrypt o dietro un terminatore TLS esistente, oauth2-proxy, web app, backend, PostgreSQL, migrazioni automatiche e ASR opzionale, tutto configurato da un unico file <code>.env</code>.</li>
+    <li><strong>Altre piattaforme</strong>, per esempio Kubernetes con PostgreSQL gestito, quando servono alta affidabilità o l'integrazione in un cluster esistente: si usano le stesse immagini, con login proxy e reverse proxy HTTPS del cliente e le stesse regole di instradamento.</li>
+    <li><strong>Ambiente dimostrativo</strong> (<code>docker compose up</code>): dati nel browser, nessun login. Solo per prove, <strong>mai con dati reali</strong>.</li>
+  </ul>
+</section>
+
+<!-- ============================ 3 ============================ -->
+<section class="chapter">
+  <h2><span class="num">3</span>Architettura e Flusso dei Dati</h2>
+  <h3 style="margin-top:2mm"><span class="num">3.1</span>Architettura di installazione</h3>
+  <p>Il browser parla con <strong>un'unica origine</strong> HTTPS. Il reverse proxy è l'unico servizio con porte pubblicate: verifica il login con oauth2-proxy su ogni richiesta, inoltra <code>/api</code> e <code>/ws</code> al backend e tutto il resto alla web app. Gli altri servizi comunicano solo sulla rete interna dei container.</p>
+
+  <figure>
+    <svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architettura di installazione su server singolo">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2d3749"/></marker>
+        <marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#178b3f"/></marker>
+      </defs>
+      <rect x="128" y="4" width="430" height="292" rx="10" fill="#f4faf6" stroke="#178b3f" stroke-dasharray="5 4"/>
+      <text x="142" y="23" class="zone">HOST SCRIBEAID · RETE DOCKER INTERNA</text>
+
+      <!-- browser -->
+      <rect x="6" y="112" width="104" height="56" rx="8" fill="#fff" stroke="#d1d5db"/>
+      <text x="58" y="136" text-anchor="middle" class="t">Browser</text>
+      <text x="58" y="151" text-anchor="middle" class="s">postazione medico</text>
+
+      <!-- caddy -->
+      <rect x="146" y="104" width="112" height="72" rx="7" fill="#e3f2e8" stroke="#178b3f"/>
+      <text x="202" y="126" text-anchor="middle" class="t">Caddy</text>
+      <text x="202" y="140" text-anchor="middle" class="s">:443 (e :80)</text>
+      <text x="202" y="153" text-anchor="middle" class="s">TLS, instradamento</text>
+      <text x="202" y="166" text-anchor="middle" class="s">verifica login</text>
+
+      <!-- oauth2 -->
+      <rect x="146" y="34" width="112" height="48" rx="7" fill="#fff" stroke="#d1d5db"/>
+      <text x="202" y="54" text-anchor="middle" class="t">oauth2-proxy</text>
+      <text x="202" y="69" text-anchor="middle" class="s">:4180 · OIDC, PKCE</text>
+
+      <!-- web -->
+      <rect x="296" y="34" width="112" height="48" rx="7" fill="#fff" stroke="#d1d5db"/>
+      <text x="352" y="54" text-anchor="middle" class="t">scribeaid-web</text>
+      <text x="352" y="69" text-anchor="middle" class="s">:3000 · file statici</text>
+
+      <!-- backend -->
+      <rect x="296" y="116" width="112" height="48" rx="7" fill="#fff" stroke="#2d3749"/>
+      <text x="352" y="136" text-anchor="middle" class="t">scribeaid-backend</text>
+      <text x="352" y="151" text-anchor="middle" class="s">:8000 · /api, /ws</text>
+
+      <!-- postgres -->
+      <rect x="296" y="200" width="112" height="48" rx="7" fill="#fff" stroke="#d1d5db"/>
+      <text x="352" y="220" text-anchor="middle" class="t">PostgreSQL 17</text>
+      <text x="352" y="235" text-anchor="middle" class="s">:5432 · volume dati</text>
+
+      <!-- migrate -->
+      <rect x="160" y="208" width="98" height="34" rx="7" fill="#fff" stroke="#d1d5db"/>
+      <text x="209" y="223" text-anchor="middle" class="t">migrate</text>
+      <text x="209" y="235" text-anchor="middle" class="s">Alembic, all'avvio</text>
+
+      <!-- asr -->
+      <rect x="436" y="200" width="108" height="48" rx="7" fill="#fff" stroke="#9ca3af" stroke-dasharray="4 3"/>
+      <text x="490" y="220" text-anchor="middle" class="t">scribeaid-asr</text>
+      <text x="490" y="235" text-anchor="middle" class="s">:8000 · profilo asr</text>
+
+      <!-- external -->
+      <rect x="588" y="34" width="106" height="48" rx="7" fill="#f9fafb" stroke="#9ca3af"/>
+      <text x="641" y="54" text-anchor="middle" class="t">Identity provider</text>
+      <text x="641" y="69" text-anchor="middle" class="s">OIDC</text>
+      <rect x="588" y="116" width="106" height="48" rx="7" fill="#f9fafb" stroke="#9ca3af"/>
+      <text x="641" y="136" text-anchor="middle" class="t">Provider IA</text>
+      <text x="641" y="151" text-anchor="middle" class="s">API compatibile OpenAI</text>
+
+      <!-- arrows -->
+      <path d="M110,140 L142,140" stroke="#178b3f" stroke-width="1.8" marker-end="url(#a2g)"/>
+      <text x="112" y="132" class="l">HTTPS</text>
+      <path d="M202,104 L202,86" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a2)"/>
+      <text x="197" y="97" text-anchor="end" class="g halo">forward_auth</text>
+      <path d="M258,120 C276,110 276,64 292,60" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a2)"/>
+      <text x="281" y="93" class="g halo">/</text>
+      <path d="M258,140 L292,140" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a2)"/>
+      <text x="262" y="135" class="g halo">/api</text><text x="264" y="152" class="g halo">/ws</text>
+      <path d="M352,164 L352,196" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a2)"/>
+      <path d="M258,225 L292,225" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a2)"/>
+      <path d="M408,152 C440,160 470,170 486,196" stroke="#2d3749" stroke-width="1.2" fill="none" stroke-dasharray="3 2" marker-end="url(#a2)"/>
+      <text x="456" y="168" class="g halo">audio</text>
+      <path d="M408,140 L584,140" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a2)"/>
+      <text x="470" y="134" class="g">testo · audio</text>
+      <path d="M258,50 C300,18 540,18 584,52" stroke="#2d3749" stroke-width="1.2" fill="none" marker-end="url(#a2)"/>
+      <text x="446" y="40" class="g halo">OIDC (in uscita)</text>
+      <text x="142" y="272" class="g">Solo Caddy pubblica porte sull'host.</text><text x="142" y="285" class="g">Volumi: scribeaid-postgres-data (dati clinici), caddy-data (certificati), asr-models.</text>
+    </svg>
+    <figcaption><b>Figura 2.</b> Installazione di riferimento con <code>docker-compose.prod.yml</code>. Le frecce tratteggiate indicano il servizio di trascrizione on-premise, attivo solo con il profilo <code>asr</code>.</figcaption>
+  </figure>
+
+  <table>
+    <thead><tr><th style="width:26%">Percorso</th><th style="width:22%">Destinazione</th><th style="width:14%">Login</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td><code>/oauth2/*</code></td><td>oauth2-proxy</td><td>—</td><td>Accesso, callback, uscita</td></tr>
+      <tr><td><code>/api/health</code>, <code>/api/ready</code></td><td>backend :8000</td><td>no</td><td>Per il monitoraggio</td></tr>
+      <tr><td><code>/api/*</code>, <code>/ws/*</code></td><td>backend :8000</td><td><span class="yes">sì</span></td><td>Corpo fino a 100 MB, timeout ≥ 300 s, upgrade WebSocket su <code>/ws</code></td></tr>
+      <tr><td><code>/*</code></td><td>web :3000</td><td><span class="yes">sì</span></td><td>Applicazione</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="num">3.2</span>Una visita, passo per passo</h3>
+  <figure>
+    <svg viewBox="0 0 700 372" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sequenza di una visita">
+      <defs>
+        <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2d3749"/></marker>
+        <marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#178b3f"/></marker>
+      </defs>
+      <!-- heads -->
+      <g>
+        <rect x="20" y="4" width="110" height="30" rx="6" fill="#e3f2e8" stroke="#178b3f"/><text x="75" y="23" text-anchor="middle" class="t">Browser</text>
+        <rect x="190" y="4" width="110" height="30" rx="6" fill="#fff" stroke="#2d3749"/><text x="245" y="23" text-anchor="middle" class="t">Backend</text>
+        <rect x="345" y="4" width="110" height="30" rx="6" fill="#fff" stroke="#d1d5db"/><text x="400" y="23" text-anchor="middle" class="t">Speech-to-text</text>
+        <rect x="475" y="4" width="100" height="30" rx="6" fill="#fff" stroke="#d1d5db"/><text x="525" y="23" text-anchor="middle" class="t">LLM</text>
+        <rect x="595" y="4" width="100" height="30" rx="6" fill="#fff" stroke="#d1d5db"/><text x="645" y="23" text-anchor="middle" class="t">PostgreSQL</text>
+      </g>
+      <g stroke="#d1d5db" stroke-dasharray="3 3">
+        <line x1="75" y1="34" x2="75" y2="368"/><line x1="245" y1="34" x2="245" y2="368"/>
+        <line x1="400" y1="34" x2="400" y2="368"/><line x1="525" y1="34" x2="525" y2="368"/>
+        <line x1="645" y1="34" x2="645" y2="368"/>
+      </g>
+      <!-- loop -->
+      <rect x="12" y="44" width="450" height="104" rx="6" fill="none" stroke="#178b3f" stroke-dasharray="4 3"/>
+      <rect x="12" y="44" width="148" height="15" rx="3" fill="#178b3f"/>
+      <text x="18" y="55" style="font-size:9px;fill:#fff;font-weight:700">REGISTRAZIONE · ogni 5 s</text>
+      <path d="M75,76 L241,76" stroke="#178b3f" stroke-width="1.5" marker-end="url(#a3g)"/>
+      <text x="82" y="71" class="l">blocco audio (WebSocket /ws/transcribe)</text>
+      <path d="M245,96 L396,96" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="252" y="91" class="s">WAV 16 kHz mono (ffmpeg)</text>
+      <path d="M400,112 L249,112" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="330" y="107" class="s">testo</text>
+      <path d="M245,132 L79,132" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="96" y="127" class="s">trascrizione parziale, a video</text>
+      <!-- stop -->
+      <path d="M75,168 L241,168" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="82" y="163" class="s">stop: ultimo blocco</text>
+      <path d="M245,184 L79,184" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="96" y="180" class="s">trascrizione finale</text>
+      <!-- report -->
+      <rect x="12" y="196" width="580" height="96" rx="6" fill="none" stroke="#2d3749" stroke-dasharray="4 3"/>
+      <rect x="12" y="196" width="134" height="15" rx="3" fill="#2d3749"/>
+      <text x="18" y="207" style="font-size:9px;fill:#fff;font-weight:700">GENERAZIONE REFERTO</text>
+      <path d="M75,226 L241,226" stroke="#178b3f" stroke-width="1.5" marker-end="url(#a3g)"/>
+      <text x="82" y="221" class="l">POST /api/report/generate</text>
+      <text x="82" y="238" class="g">trascrizione, note, template</text>
+      <path d="M245,244 L521,244" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="300" y="239" class="s">verifica della visita ‖ generazione strutturata</text>
+      <path d="M525,262 L249,262" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="330" y="257" class="s">verdetto + sezioni (JSON)</text>
+      <path d="M245,282 L79,282" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="96" y="277" class="s">referto per sezioni (12–19 s)</text>
+      <!-- save -->
+      <path d="M75,312 L241,312" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="82" y="307" class="s">salva visita e referto (/api/v1)</text>
+      <path d="M245,312 L641,312" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <path d="M75,344 L241,344" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="82" y="339" class="s">modifiche del medico, salvataggio automatico</text>
+      <path d="M245,344 L641,344" stroke="#2d3749" stroke-width="1.2" marker-end="url(#a3)"/>
+      <text x="255" y="360" class="g">l'audio non viene mai scritto nel database</text>
+    </svg>
+    <figcaption><b>Figura 3.</b> Sequenza di una visita. Con la trascrizione on-premise, la colonna «Speech-to-text» è il servizio <code>scribeaid-asr</code> all'interno della rete del cliente.</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>Apertura.</strong> Il medico apre una nuova visita, identifica il paziente per codice fiscale o email (secondo l'impostazione scelta) oppure lo crea, e seleziona il template di referto. Se l'impostazione è attiva, l'applicazione chiede di confermare il consenso del paziente prima di ogni visita.</li>
+    <li><strong>Registrazione.</strong> Il browser registra due flussi dallo stesso microfono. Il primo invia un blocco ogni 5 secondi sul WebSocket <code>/ws/transcribe</code>: il backend lo converte in WAV 16 kHz mono, lo trascrive e restituisce il testo, così la trascrizione cresce durante la visita. In caso di disconnessione il browser si riconnette da solo (attese crescenti fino a 10 s) e accoda l'audio nel frattempo. Il secondo flusso è una registrazione continua a 32 kbit/s conservata nel browser (IndexedDB) come copia di sicurezza.</li>
+    <li><strong>Chiusura e recupero.</strong> Allo stop viene inviato l'ultimo blocco. Se la trascrizione dal vivo ha avuto problemi (connessione caduta, blocco non riuscito, testo vuoto), il browser invia la copia di sicurezza a <code>POST /api/audio/transcribe-recording</code>: il backend la divide in segmenti da 10 minuti e li trascrive in parallelo. Altrimenti la copia non viene usata.</li>
+    <li><strong>Generazione.</strong> Il backend avvia in parallelo la verifica che la registrazione sia una visita e la generazione strutturata del referto (§ 3.3). Il medico vede l'avanzamento e una stima dei tempi.</li>
+    <li><strong>Revisione.</strong> Il medico modifica le sezioni; ogni modifica è salvata automaticamente. Stampa o copia di un referto che contiene ancora <code>[?]</code> richiedono una conferma esplicita.</li>
+    <li><strong>Aggiornamento della scheda paziente.</strong> Dopo la creazione del referto, il riassunto clinico e l'elenco delle patologie del paziente vengono rigenerati dai referti salvati, così seguono le correzioni del medico.</li>
+  </ol>
+
+</section>
+
+<section class="chapter flow" style="margin-top:2mm">
+  <h3><span class="num">3.3</span>Generazione del referto e controlli di qualità</h3>
+  <h4>Verifica della visita (guardrail)</h4>
+  <p>Prima di produrre un referto, un modello leggero classifica la trascrizione. La verifica è eseguita <strong>in parallelo</strong> alla generazione, quindi non aggiunge attesa; se l'esito la blocca, il referto generato viene scartato.</p>
+  <table>
+    <thead><tr><th style="width:24%">Esito</th><th>Significato</th><th style="width:30%">Comportamento</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill">Visita</span></td><td>Conversazione medico-paziente, anche telefonica o con un familiare</td><td>Il referto viene generato</td></tr>
+      <tr><td><span class="pill">Dettatura</span></td><td>Il medico da solo che detta referto o note</td><td>Il referto viene generato, con un avviso</td></tr>
+      <tr><td><span class="pill amber">Dubbio</span></td><td>Contenuto clinico non chiaramente una visita, o troppo breve</td><td>Si chiede conferma al medico</td></tr>
+      <tr><td><span class="pill red">Non visita</span></td><td>Chiacchiere, rumore, lezioni, pratiche amministrative</td><td>Generazione bloccata</td></tr>
+      <tr><td><span class="pill grey">Verifica non riuscita</span></td><td>Il servizio di verifica non ha risposto o ha risposto in modo non valido</td><td>Si spiega il motivo; il medico può proseguire</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Regole di fedeltà</h4>
+  <p>Il prompt di generazione chiede al modello di scrivere le sezioni <em>per conto del medico</em>, come documento che il medico firmerà, con un principio guida: <strong>un'informazione mancante è accettabile, un'informazione inventata o dedotta è un errore grave</strong>. In particolare:</p>
+  <ul>
+    <li>riportare solo fatti detti esplicitamente o scritti nelle note del medico, che prevalgono in caso di conflitto;</li>
+    <li>non aggiungere diagnosi, raccomandazioni, controlli o «assenze» («nega allergie», «parametri nella norma») non dette;</li>
+    <li>non rendere specifico ciò che è vago («una pastiglia per la pressione» resta non meglio specificata) e conservare il grado di incertezza espresso;</li>
+    <li>riportare farmaci, dosaggi, numeri e date esattamente come pronunciati; una parola importante incomprensibile viene trascritta seguita da <code>[?]</code>, mai indovinata;</li>
+    <li>usare terminologia medica e la voce impersonale del referto, senza ripetere la stessa informazione in più sezioni.</li>
+  </ul>
+  <p>L'output è <strong>strutturato</strong>: il modello restituisce un oggetto JSON validato con un contenuto per ciascuna sezione del template, poi riordinato secondo il template. La chiamata usa la Responses API con <code>store=false</code>, chiedendo al provider di non conservare la risposta. Con <code>gpt-5</code> la generazione richiede 12–19 secondi (misurati in produzione), quasi interamente di attesa del modello.</p>
+  <div class="callout">
+    <span class="title">Valutazione della fedeltà</span>
+    <p>Il repository include una valutazione automatica (<code>backend/evals</code>) basata su trascrizioni sintetiche con «trappole»: allergie mai discusse, un farmaco incerto, una dose mai pronunciata, una parola storpiata. Verifica che numeri, nomi di farmaci e frasi a rischio del referto provengano tutti dalla trascrizione. Va eseguita prima e dopo ogni modifica al prompt, al template predefinito o al modello.</p>
+  </div>
+
+  <h3><span class="num">3.4</span>Template e output del referto</h3>
+  <p>Un template è un elenco ordinato di sezioni, ciascuna con un titolo e una descrizione che indica al modello che cosa <em>può</em> contenere (non una lista da completare). ScribeAId include un template di esempio (Anamnesi, Valutazione odierna, Conclusioni) e una libreria di sezioni: Allergie, Anamnesi fisiologica, patologica remota, prossima e familiare, Terapia domiciliare, Esame obiettivo, Quesito diagnostico, Conclusioni. Ogni medico può creare template propri, salvati nel database.</p>
+  <p>Il referto si può copiare per sezione o stampare e salvare in PDF in formato A4, con intestazione e logo impostati da ciascun medico oppure fissati per tutta l'installazione (<code>REPORT_HEADER</code>, <code>REPORT_LOGO_URL</code>). L'integrazione con cartella clinica o gestionali non è inclusa nella configurazione standard; il backend espone API HTTP utilizzabili per integrazioni dedicate.</p>
+
+  <div class="shots">
+    <figure>
+      <img src="img/registrazione.jpg" alt="Pagina di registrazione della visita">
+      <figcaption><b>Figura 4.</b> Registrazione: trascrizione dal vivo e note del medico per sezione.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/referto.jpg" alt="Revisione del referto">
+      <figcaption><b>Figura 5.</b> Revisione: sezioni modificabili, copia per sezione, parole da verificare <code>[?]</code> con rimando alla trascrizione.</figcaption>
+    </figure>
+  </div>
+  <p class="dim" style="font-size:7.8pt;margin-top:-2mm">Schermate dell'applicazione con dati di esempio, fittizi.</p>
+</section>
+
+<!-- ============================ 4 ============================ -->
+<section class="chapter">
+  <h2><span class="num">4</span>Dati trattati e sovranità dei dati</h2>
+  <h3 style="margin-top:2mm"><span class="num">4.1</span>Categorie di dati e percorsi</h3>
+  <p>Tutti i dati seguenti sono <strong>dati relativi alla salute</strong> ai sensi dell'art. 9 del GDPR. La tabella indica dove ciascun dato transita e dove viene conservato.</p>
+  <table>
+    <thead><tr><th style="width:17%">Dato</th><th style="width:40%">Percorso</th><th>Conservazione</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Audio della visita</strong></td><td>Microfono → backend → servizio di trascrizione (esterno o on-premise)</td><td><strong>Non conservato sul server</strong>: file temporanei cancellati appena trascritti. La copia di sicurezza della sola visita in corso resta nel browser (IndexedDB) e viene cancellata alla creazione del referto e al logout.</td></tr>
+      <tr><td><strong>Trascrizione</strong></td><td>Servizio di trascrizione → backend → browser; inviata al modello linguistico per verifica e referto</td><td>PostgreSQL, con la visita</td></tr>
+      <tr><td><strong>Note del medico</strong></td><td>Browser → backend → modello linguistico</td><td>PostgreSQL, con la visita</td></tr>
+      <tr><td><strong>Referto</strong></td><td>Generato dal modello, modificato dal medico; inviato al modello linguistico per il riassunto del paziente</td><td>PostgreSQL</td></tr>
+      <tr><td><strong>Anagrafica del paziente</strong></td><td>Inserita dal medico; nome, cognome e data di nascita inviati al modello linguistico per il riassunto</td><td>PostgreSQL</td></tr>
+      <tr><td><strong>Identità dell'utente</strong></td><td>Identity provider → login proxy → backend (header di identità)</td><td>PostgreSQL: emittente, identificativo, email, nome visualizzato</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn">
+    <span class="title">Nessuna pseudonimizzazione automatica</span>
+    <p>La trascrizione è inviata al modello linguistico così com'è e può contenere dati identificativi pronunciati durante la visita; il riassunto del paziente include nome e data di nascita. Per questo la scelta del provider di IA, la sua localizzazione e il relativo contratto sono la principale misura di tutela (§ 4.3 e § 8). Il backend non scrive trascrizioni né referti nei propri log.</p>
+  </div>
+
+  <h3><span class="num">4.2</span>Modello dati e isolamento</h3>
+  <p>Il database contiene solo testo, 7–25 KB per visita, in otto tabelle: <code>accounts</code> (proprietario di tutti i dati), <code>users</code> ed <code>external_identities</code> (utente e sua identità presso l'identity provider), <code>doctor_profiles</code>, <code>app_configs</code> (impostazioni del medico: identificativo del paziente, consenso, intestazione), <code>templates</code>, <code>patients</code>, <code>visits</code> (con note e trascrizione) e <code>reports</code> (al più uno per visita, sezioni in JSON).</p>
+  <ul>
+    <li><strong>Un account per identità.</strong> Al primo accesso il backend associa la coppia (emittente, identificativo) fornita dal login proxy a un nuovo utente e account.</li>
+    <li><strong>Isolamento per account.</strong> Ogni riga clinica porta un <code>account_id</code> e ogni richiesta a <code>/api/v1</code> apre una transazione legata all'account dell'utente: gli elenchi sono filtrati e una risorsa di un altro account risponde 404, come una inesistente. Test automatici lo verificano per ogni risorsa con due proprietari indipendenti.</li>
+    <li><strong>Cancellazione.</strong> «Elimina tutti i dati» nelle impostazioni rimuove l'account e, a cascata, tutto ciò che gli appartiene.</li>
+  </ul>
+
+  <h3><span class="num">4.3</span>Configurazioni di riferimento</h3>
+  <p>Ogni passaggio di IA può essere spostato senza modifiche al codice. Le quattro configurazioni seguenti coprono i casi più comuni.</p>
+  <table>
+    <thead><tr><th style="width:17%">Configurazione</th><th style="width:22%">Trascrizione</th><th style="width:27%">Testo (verifica, referto, riassunto)</th><th>Che cosa esce dalla rete del cliente</th></tr></thead>
+    <tbody>
+      <tr><td><strong>A. Predefinita</strong></td><td>API OpenAI</td><td>API OpenAI</td><td>Audio e testo verso OpenAI</td></tr>
+      <tr><td><strong>B. Cloud UE</strong></td><td>Endpoint compatibile in una regione UE</td><td>Ad es. Azure OpenAI in una regione UE</td><td>Audio e testo verso un provider con dati in UE</td></tr>
+      <tr><td><strong>C. Ibrida</strong> <span class="pill">consigliata</span></td><td>MedWhisper on-premise (<code>asr/</code>)</td><td>Provider cloud in UE</td><td>Solo testo; l'audio non lascia la rete</td></tr>
+      <tr><td><strong>D. On-premise</strong></td><td>MedWhisper on-premise</td><td>Modello locale dietro un gateway compatibile, dopo valutazione</td><td>Nessun dato clinico</td></tr>
+    </tbody>
+  </table>
+  <p>La configurazione <strong>D</strong> richiede due verifiche. La prima è di <strong>qualità</strong>: i modelli open-weights più piccoli tendono ad aggiungere informazioni non dette, quindi il modello scelto va valutato con l'eval di fedeltà (§ 3.3) prima di metterlo davanti ai clinici. La seconda è di <strong>compatibilità</strong>: la generazione del referto usa la Responses API con output strutturato, implementata da OpenAI e Azure OpenAI ma non, ad oggi, da vLLM, llama.cpp e Ollama; serve un gateway che la implementi oppure una piccola modifica al backend.</p>
+</section>
+
+<!-- ============================ 5 ============================ -->
+<section class="chapter">
+  <h2><span class="num">5</span>Requisiti tecnici</h2>
+  <p>ScribeAId richiede un server Linux con Docker conforme ai requisiti della sezione 5.1. Trascrizione e generazione sono delegate a servizi esterni, quindi sul server non girano carichi pesanti; la trascrizione on-premise, se scelta, ha requisiti propri (5.2). Le stime sono indicate come tali, gli altri valori sono misurati.</p>
+
+  <h3><span class="num">5.1</span>Specifiche del server ScribeAId</h3>
+  <table class="kv">
+    <thead><tr><th>Parametro</th><th>Valore</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Tipo</strong></td><td>Macchina virtuale o fisica</td></tr>
+      <tr><td><strong>Sistema operativo</strong></td><td>Linux x86-64 o arm64 con Docker Engine e plugin Compose (ad es. Ubuntu Server 24.04 LTS)</td></tr>
+      <tr><td><strong>CPU</strong></td><td>2 vCPU</td></tr>
+      <tr><td><strong>RAM</strong></td><td>2 GB minimo, 4 GB consigliati</td></tr>
+      <tr><td><strong>Disco</strong></td><td>20 GB (stima: immagini circa 2 GB, database, log ruotati e margine per gli aggiornamenti)</td></tr>
+      <tr><td><strong>Crescita del disco</strong></td><td>Bassa: 7–25 KB per visita, circa 125 MB ogni 5.000 visite</td></tr>
+      <tr><td><strong>Rete</strong></td><td>Nome a dominio con certificato TLS; porte in § 5.4</td></tr>
+      <tr><td><strong>Accesso</strong></td><td>SSH per l'amministrazione</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Carico.</strong> A riposo il backend usa circa 2 mCPU e 120 MiB di RAM. L'unica elaborazione locale significativa è la conversione audio con ffmpeg: circa 65 ms di CPU per blocco da 5 s, cioè l'1,5% di un core per visita in corso. <strong>Un core gestisce circa 50 visite contemporanee</strong> con margine (stima). Il recupero di una registrazione di 60 minuti richiede circa 4 s e 10 secondi-CPU e scrive temporaneamente circa 115 MB in <code>/tmp</code>.</p>
+
+  <h3><span class="num">5.2</span>Trascrizione on-premise (opzionale)</h3>
+  <p>Si applica solo se si esegue il servizio <code>scribeaid-asr</code> con MedWhisper (build CTranslate2) e si aggiunge ai requisiti precedenti. Il servizio può girare sullo stesso host o su un host dedicato.</p>
+  <table>
+    <thead><tr><th style="width:22%">Parametro</th><th style="width:39%">Su CPU</th><th>Su GPU</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Risorse per istanza</strong></td><td>4 core e circa 4,5 GB di RAM (misurato)</td><td>Circa 4–5 GB di VRAM (stima)</td></tr>
+      <tr><td><strong>Configurazione tipica</strong></td><td>2 istanze: fino a 8 core, 6,7 GB di RAM di picco</td><td>NVIDIA con CUDA 12 e cuDNN 9; 8 GB di VRAM per 2 istanze, 16 GB consigliati; host 4 vCPU e 8 GB di RAM (stima)</td></tr>
+      <tr><td><strong>Prestazioni</strong></td><td>Registrazioni lunghe a 0,4–0,5× la loro durata; un blocco live da 5 s richiede 7,6–9,8 s, quindi <strong>non tiene il passo di una visita dal vivo</strong></td><td>Adatta all'uso dal vivo</td></tr>
+      <tr><td><strong>Disco</strong></td><td colspan="2">Modello 3,1 GB (circa 1,8 GB scaricati al primo avvio) più immagine 0,8 GB; volume persistente per non riscaricarlo</td></tr>
+      <tr><td><strong>Uso consigliato</strong></td><td>Bassi volumi, trascrizione che può restare indietro rispetto alla visita</td><td>Uso dal vivo a qualsiasi scala</td></tr>
+    </tbody>
+  </table>
+  <p class="dim" style="font-size:8.2pt">Misure CPU rilevate su Apple M4 Pro (container linux/arm64), da ripetere sull'hardware di destinazione. L'immagine pubblicata è solo CPU: per la GPU va ricostruita su base NVIDIA CUDA 12 + cuDNN 9.</p>
+
+  <h3><span class="num">5.3</span>Software e dipendenze</h3>
+  <p>Tutti i servizi sono <strong>contenuti in Docker</strong> e configurati da un unico file <code>.env</code>; sull'host servono solo Docker Engine e il plugin Compose.</p>
+  <ul>
+    <li><strong>Immagini ScribeAId</strong>: <code>ghcr.io/reportaid/scribeaid-web</code>, <code>-backend</code> e, opzionale, <code>-asr</code>. Release versionate <code>X.Y.Z</code> per linux/amd64 e linux/arm64, con la stessa versione per tutte; i container girano con utente non privilegiato.</li>
+    <li><strong>Immagini di terze parti</strong>: <code>caddy:2.11-alpine</code>, <code>oauth2-proxy:v7.15.0-alpine</code>, <code>postgres:17-alpine</code>. Il database può essere qualsiasi PostgreSQL 15 o successivo, anche gestito.</li>
+  </ul>
+
+  <h3><span class="num">5.4</span>Rete</h3>
+  <div class="two-col">
+    <div>
+      <h4 style="margin-top:0">In ingresso</h4>
+      <table>
+        <thead><tr><th>Porta</th><th>Origine e scopo</th></tr></thead>
+        <tbody>
+          <tr><td>443/TCP</td><td>Postazioni dei medici: applicazione, API, WebSocket (anche 443/UDP per HTTP/3, facoltativa)</td></tr>
+          <tr><td>80/TCP</td><td>Emissione automatica del certificato Let's Encrypt e reindirizzamento; non necessaria dietro un terminatore TLS esistente</td></tr>
+          <tr><td>22/TCP</td><td>Amministrazione (SSH), dalla rete di gestione</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:8.6pt">Nessun'altra porta è esposta: database, backend e servizi interni sono raggiungibili solo sulla rete Docker interna.</p>
+    </div>
+    <div>
+      <h4 style="margin-top:0">In uscita (HTTPS)</h4>
+      <table>
+        <thead><tr><th>Destinazione</th><th>Quando</th></tr></thead>
+        <tbody>
+          <tr><td>Endpoint del modello linguistico</td><td>Sempre</td></tr>
+          <tr><td>Endpoint speech-to-text</td><td>Se la trascrizione non è on-premise</td></tr>
+          <tr><td>Identity provider (issuer OIDC)</td><td>Login</td></tr>
+          <tr><td><code>ghcr.io</code>, <code>quay.io</code>, Docker Hub</td><td>Installazione e aggiornamenti</td></tr>
+          <tr><td><code>huggingface.co</code></td><td>Primo avvio dell'ASR</td></tr>
+          <tr><td>Let's Encrypt (ACME)</td><td>Certificati gestiti da Caddy</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p><strong>Banda.</strong> Per ogni visita in corso il browser invia qualche decina di KB di audio compresso ogni 5 s; verso un servizio di trascrizione esterno il backend invia circa 0,26 Mbit/s (blocchi WAV da 160 KB).</p>
+
+  <h3><span class="num">5.5</span>Postazioni di lavoro</h3>
+  <ul>
+    <li><strong>Nessuna installazione</strong>: basta un browser aggiornato (Chrome, Edge, Firefox o Safari 14.1+) su desktop, tablet o smartphone.</li>
+    <li><strong>Microfono</strong>: i browser lo consentono solo su pagine HTTPS, motivo per cui il certificato TLS è obbligatorio.</li>
+    <li><strong>Postazioni condivise</strong>: il logout cancella i dati conservati dal browser (cache e copia audio di una visita non conclusa).</li>
+  </ul>
+</section>
+
+<!-- ============================ 6 ============================ -->
+<section class="chapter">
+  <h2><span class="num">6</span>Sicurezza e Autenticazione</h2>
+  <ul>
+    <li><strong>Cifratura in transito.</strong> Tutto il traffico tra browser e server è HTTPS, compreso lo streaming audio (WebSocket su <code>wss://</code>). Il certificato è emesso automaticamente da Let's Encrypt oppure fornito dal terminatore TLS del cliente. Le chiamate ai provider di IA e all'identity provider avvengono in HTTPS.</li>
+    <li><strong>Single Sign-On (OIDC).</strong> L'accesso passa da oauth2-proxy verso l'identity provider della struttura, per esempio Microsoft Entra ID, Google Workspace, Keycloak o Authentik, con flusso Authorization Code e PKCE (S256). Il cookie di sessione è cifrato e inviato solo su HTTPS. Possono accedere solo gli utenti dei domini email autorizzati (<code>OIDC_EMAIL_DOMAINS</code>) e ammessi dalle regole dell'identity provider. Il backend non gestisce password né sessioni.</li>
+    <li><strong>Login su ogni percorso.</strong> Tutte le richieste, applicazione, API e WebSocket, richiedono un accesso valido; fanno eccezione solo i controlli di stato <code>/api/health</code> e <code>/api/ready</code>.</li>
+    <li><strong>Protezione dell'identità.</strong> Il backend si fida degli header di identità aggiunti dal login proxy. Per questo il reverse proxy <strong>rimuove</strong> ogni header <code>X-Auth-Request-*</code> inviato dai client, e il backend non è raggiungibile se non attraverso il proxy: solo Caddy pubblica porte sull'host. Su Kubernetes la stessa garanzia si ottiene con una NetworkPolicy.</li>
+    <li><strong>Isolamento dei dati.</strong> Ogni identità ha un proprio account; ogni accesso ai dati è vincolato all'account dell'utente e le risorse altrui risultano inesistenti (§ 4.2).</li>
+    <li><strong>Minimizzazione.</strong> L'audio non viene conservato sul server; la copia di sicurezza nel browser è cancellata appena creato il referto o al logout. Il medico può cancellare tutti i propri dati dalle impostazioni.</li>
+    <li><strong>Log.</strong> Il backend registra eventi strutturati con durate, dimensioni ed esiti, <strong>senza trascrizioni né referti</strong>. I log di accesso contengono URL e indirizzi IP e vanno trattati con le stesse regole di conservazione dei dati clinici. I log dei container sono ruotati (5 file da 10 MB per servizio).</li>
+    <li><strong>Provider di IA.</strong> La generazione del referto chiede al provider di non conservare la risposta (<code>store=false</code>); la conservazione a fini di monitoraggio degli abusi dipende dal contratto (ad es. zero data retention).</li>
+    <li><strong>Container.</strong> Backend, web app e ASR girano con utente non privilegiato; ogni servizio permanente ha un controllo di salute e si riavvia automaticamente.</li>
+    <li><strong>Sviluppo sicuro.</strong> La pipeline di integrazione continua blocca l'inserimento nel repository di registrazioni audio e database, esegue la ricerca di segreti (gitleaks), test del backend (pytest) e test end-to-end della web app (Playwright). Le vulnerabilità si segnalano in modo riservato secondo <code>SECURITY.md</code>.</li>
+  </ul>
+  <div class="callout neutral">
+    <span class="title">A carico dell'infrastruttura del cliente</span>
+    <ul>
+      <li>Cifratura a riposo del volume del database e dei backup (ad es. cifratura del disco).</li>
+      <li>Firewall dell'host: consentire solo le porte 80, 443 e SSH.</li>
+      <li>Backup fuori dall'host, monitoraggio e allarmi.</li>
+      <li>Gestione degli utenti nell'identity provider.</li>
+    </ul>
+  </div>
+
+<!-- ============================ 7 ============================ -->
+  <h2 style="margin-top:8mm"><span class="num">7</span>Installazione e continuità operativa</h2>
+  <p style="margin-top:2mm">Prerequisiti: un host conforme al § 5.1, un nome a dominio, un client OpenID Connect riservato registrato presso l'identity provider con redirect URI <code>https://&lt;dominio&gt;/oauth2/callback</code> (l'ID token deve contenere un claim <code>email</code> verificato) e una chiave API del provider di IA scelto.</p>
+  <h4>Installazione</h4>
+  <pre>git clone https://github.com/ReportAId/scribeaid-oss.git &amp;&amp; cd scribeaid-oss
+cp .env.production.example .env      # compilare i valori REQUIRED
+docker compose -f docker-compose.prod.yml up -d</pre>
+  <p>Il servizio <code>migrate</code> applica le migrazioni del database prima dell'avvio del backend. Verifica finale: tutti i servizi <code>healthy</code>, accesso con il proprio account, registrazione di una breve visita e sua riapertura da un altro browser.</p>
+  <h4>Aggiornamento e ritorno alla versione precedente</h4>
+  <p>Dopo aver letto le note di rilascio e fatto un backup: impostare la nuova versione in <code>SCRIBEAID_VERSION</code>, poi <code>pull</code> e <code>up -d</code>. Le migrazioni ripartono automaticamente. Per tornare indietro si reimposta la versione precedente: le immagini più vecchie ignorano le tabelle più recenti.</p>
+  <h4>Backup e ripristino</h4>
+  <p>Tutti i dati clinici sono nel volume <code>scribeaid-postgres-data</code>. Va salvato regolarmente con <code>pg_dump</code>, conservando i dump cifrati, fuori dall'host e con le stesse regole delle cartelle cliniche:</p>
+  <pre>docker compose -f docker-compose.prod.yml exec -T scribeaid-postgres \
+  pg_dump -U scribeaid -d scribeaid -Fc &gt; scribeaid-$(date +%F).dump</pre>
+  <h4>Monitoraggio</h4>
+  <p><code>GET /api/health</code> indica che il backend è attivo; <code>GET /api/ready</code> restituisce 200 solo se anche il database è raggiungibile. Sono gli endpoint da collegare agli strumenti di monitoraggio della struttura.</p>
+  <p>La configurazione fornita prevede un solo host e un solo database, senza alta affidabilità. Per esigenze superiori si usano le immagini pubblicate su una piattaforma del cliente, seguendo la guida di deployment del repository.</p>
+</section>
+
+<!-- ============================ 8 ============================ -->
+<section class="chapter">
+  <h2><span class="num">8</span>Aspetti regolatori e responsabilità</h2>
+  <p class="dim" style="font-size:8.6pt">Questa sezione fornisce indicazioni tecniche, non consulenza legale. Per l'uso con dati reali di pazienti vanno coinvolti il DPO e i consulenti legali della struttura.</p>
+  <h4>Protezione dei dati (GDPR)</h4>
+  <ul>
+    <li><strong>Categoria particolare.</strong> Audio, trascrizioni, referti e anagrafiche sono dati relativi alla salute (art. 9): serve una base giuridica esplicita, non il solo legittimo interesse.</li>
+    <li><strong>Il provider di IA è un responsabile del trattamento.</strong> Servono un accordo di trattamento dei dati (art. 28), un meccanismo di trasferimento lecito se il trattamento avviene fuori dallo Spazio economico europeo e la conferma scritta che i dati non sono usati per l'addestramento. Un provider con dati in UE o la trascrizione on-premise sono le leve principali se il trasferimento non è accettabile.</li>
+    <li><strong>Pseudonimizzazione non è anonimizzazione.</strong> Un testo clinico libero resta riconducibile alla persona attraverso date, condizioni rare e percorsi di cura: anche i dati pseudonimizzati restano dati personali.</li>
+    <li><strong>Registrazioni.</strong> La voce è il dato a rischio più alto. ScribeAId non conserva l'audio sul server; la struttura deve comunque decidere esplicitamente come trattare eventuali registrazioni conservate altrove.</li>
+    <li><strong>Valutazione d'impatto.</strong> Per il trattamento sistematico di dati sanitari con nuove tecnologie si raccomanda una valutazione d'impatto (art. 35) prima della messa in servizio.</li>
+  </ul>
+  <h4>Dispositivi medici</h4>
+  <p>ScribeAId <strong>non è marcato CE</strong> e non è certificato ai sensi del Regolamento (UE) 2017/745 (MDR). Un software di documentazione clinica può rientrare nella definizione di dispositivo medico a seconda della destinazione d'uso, in particolare se presentato come supporto a decisioni diagnostiche o terapeutiche anziché come strumento di documentazione. Immetterlo sul mercato o metterlo in servizio come dispositivo è un progetto regolatorio a sé.</p>
+  <div class="callout">
+    <span class="title">Il medico resta nel processo</span>
+    <p>Ogni referto generato deve essere rivisto e approvato dal medico prima dell'uso. La supervisione umana è un vincolo di progetto di ScribeAId, non un'opzione di configurazione.</p>
+  </div>
+  <h4>Ripartizione delle responsabilità nell'installazione self-hosted</h4>
+  <table>
+    <thead><tr><th>Attività</th><th style="width:22%">Struttura sanitaria</th><th style="width:22%">ReportAId</th></tr></thead>
+    <tbody>
+      <tr><td>Infrastruttura, installazione, aggiornamenti, backup</td><td class="yes">✓</td><td class="dim">Supporto su richiesta</td></tr>
+      <tr><td>Identity provider e gestione degli utenti</td><td class="yes">✓</td><td class="dim">—</td></tr>
+      <tr><td>Scelta e contratto con i provider di IA</td><td class="yes">✓</td><td class="dim">Consulenza su richiesta</td></tr>
+      <tr><td>Titolarità del trattamento, informativa e consenso dei pazienti</td><td class="yes">✓</td><td class="dim">—</td></tr>
+      <tr><td>Revisione e approvazione di ogni referto</td><td class="yes">✓ (medico)</td><td class="dim">—</td></tr>
+      <tr><td>Sviluppo e rilascio del software, correzioni di sicurezza</td><td class="dim">—</td><td class="yes">✓</td></tr>
+    </tbody>
+  </table>
+
+<!-- ============================ 9 ============================ -->
+  <h2 style="margin-top:8mm"><span class="num">9</span>Licenza e supporto</h2>
+  <p>ScribeAId è distribuito con licenza <strong>GNU Affero General Public License v3.0</strong>. Chi offre a terzi come servizio una versione <em>modificata</em> deve renderne disponibile il codice sorgente agli utenti; l'uso senza modifiche, o con modifiche solo interne, non comporta questo obbligo. Se l'AGPL non è compatibile con il proprio caso, per esempio per l'integrazione in un prodotto proprietario, è disponibile una <strong>licenza commerciale</strong>.</p>
+  <p>Supporto commerciale, assistenza all'installazione, consulenza e licenza commerciale: <strong>scribeaid@reportaid.ai</strong>. Le domande sull'uso del progetto vanno aperte come issue o discussioni su GitHub; le vulnerabilità si segnalano in modo riservato secondo <code>SECURITY.md</code>, non con issue pubbliche.</p>
+</section>
+
+<!-- ============================ APPENDICE ============================ -->
+<section class="chapter">
+  <h2><span class="num">A</span>Appendice: configurazione ed endpoint</h2>
+  <p style="margin-top:2mm">Tutte le impostazioni sono variabili d'ambiente, elencate con i valori predefiniti in <code>.env.production.example</code>. Approfondimenti nel repository: <code>docs/architecture.md</code>, <code>docs/production.md</code>, <code>docs/deployment.md</code>, <code>docs/requirements.md</code>, <code>docs/privacy.md</code>.</p>
+  <h3>Endpoint principali</h3>
+  <table>
+    <thead><tr><th style="width:46%">Endpoint</th><th>Funzione</th></tr></thead>
+    <tbody>
+      <tr><td><code>WS /ws/transcribe</code></td><td>Trascrizione in streaming dei blocchi audio</td></tr>
+      <tr><td><code>POST /api/audio/transcribe-recording</code></td><td>Trascrizione della registrazione completa (recupero)</td></tr>
+      <tr><td><code>POST /api/report/generate</code></td><td>Verifica della visita e generazione del referto per sezioni</td></tr>
+      <tr><td><code>/api/v1/</code> doctor, config, templates, patients, visits, reports</td><td>Dati clinici, isolati per account; <code>DELETE /api/v1/account</code> cancella l'account e tutti i suoi dati</td></tr>
+      <tr><td><code>GET /api/health</code>, <code>GET /api/ready</code></td><td>Stato del servizio e del database, senza login</td></tr>
+      <tr><td><code>POST /v1/audio/transcriptions</code> (ASR)</td><td>Trascrizione compatibile OpenAI del servizio <code>scribeaid-asr</code></td></tr>
+    </tbody>
+  </table>
+
+</section>
+
+</main>
+</body>
+</html>
