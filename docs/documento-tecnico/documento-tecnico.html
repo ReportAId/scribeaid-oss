@@ -217,8 +217,8 @@
       <li class="sub"><span>4.2</span>Modello dati e isolamento</li>
       <li class="sub"><span>4.3</span>Configurazioni di riferimento</li>
       <li><span>5</span>Requisiti tecnici</li>
-      <li class="sub"><span>5.1</span>Specifiche del server ScribeAId</li>
-      <li class="sub"><span>5.2</span>Trascrizione on-premise (opzionale)</li>
+      <li class="sub"><span>5.1</span>Profili di dimensionamento</li>
+      <li class="sub"><span>5.2</span>Trascrizione on-premise: CPU e GPU</li>
       <li class="sub"><span>5.3</span>Software e dipendenze</li>
       <li class="sub"><span>5.4</span>Rete</li>
       <li class="sub"><span>5.5</span>Postazioni di lavoro</li>
@@ -226,7 +226,6 @@
       <li><span>7</span>Installazione e continuità operativa</li>
       <li><span>8</span>Aspetti regolatori e responsabilità</li>
       <li><span>9</span>Licenza e supporto</li>
-      <li><span>A</span>Appendice: configurazione ed endpoint</li>
     </ol>
   </div>
 
@@ -621,7 +620,7 @@
     <tbody>
       <tr><td><strong>A. Predefinita</strong></td><td>API OpenAI</td><td>API OpenAI</td><td>Audio e testo verso OpenAI</td></tr>
       <tr><td><strong>B. Cloud UE</strong></td><td>Endpoint compatibile in una regione UE</td><td>Ad es. Azure OpenAI in una regione UE</td><td>Audio e testo verso un provider con dati in UE</td></tr>
-      <tr><td><strong>C. Ibrida</strong> <span class="pill">consigliata</span></td><td>MedWhisper on-premise (<code>asr/</code>)</td><td>Provider cloud in UE</td><td>Solo testo; l'audio non lascia la rete</td></tr>
+      <tr><td><strong>C. Ibrida</strong> <span class="pill">consigliata</span></td><td>MedWhisper on-premise su GPU (<code>asr/</code>)</td><td>Provider cloud in UE</td><td>Solo testo; l'audio non lascia la rete</td></tr>
       <tr><td><strong>D. On-premise</strong></td><td>MedWhisper on-premise</td><td>Modello locale dietro un gateway compatibile, dopo valutazione</td><td>Nessun dato clinico</td></tr>
     </tbody>
   </table>
@@ -631,37 +630,39 @@
 <!-- ============================ 5 ============================ -->
 <section class="chapter">
   <h2><span class="num">5</span>Requisiti tecnici</h2>
-  <p>ScribeAId richiede un server Linux con Docker conforme ai requisiti della sezione 5.1. Trascrizione e generazione sono delegate a servizi esterni, quindi sul server non girano carichi pesanti; la trascrizione on-premise, se scelta, ha requisiti propri (5.2). Le stime sono indicate come tali, gli altri valori sono misurati.</p>
+  <p>Il dimensionamento dipende soprattutto da <strong>dove gira la trascrizione</strong>, l'unico carico pesante. Nella configurazione consigliata (C, trascrizione on-premise con MedWhisper) un server solo CPU va bene per prove e piloti, mentre per servire un numero significativo di medici serve una <strong>GPU</strong>. Se trascrizione e testo sono affidati a servizi cloud (configurazioni A e B) la GPU non serve. Le stime sono indicate come tali, gli altri valori sono misurati.</p>
 
-  <h3><span class="num">5.1</span>Specifiche del server ScribeAId</h3>
-  <table class="kv">
-    <thead><tr><th>Parametro</th><th>Valore</th></tr></thead>
+  <h3><span class="num">5.1</span>Profili di dimensionamento</h3>
+  <table>
+    <thead><tr><th style="width:17%">Parametro</th><th style="width:26%">Prova / pilota (CPU)</th><th style="width:31%">Produzione, circa 100 medici (GPU)</th><th>Solo servizi cloud (A, B)</th></tr></thead>
     <tbody>
-      <tr><td><strong>Tipo</strong></td><td>Macchina virtuale o fisica</td></tr>
-      <tr><td><strong>Sistema operativo</strong></td><td>Linux x86-64 o arm64 con Docker Engine e plugin Compose (ad es. Ubuntu Server 24.04 LTS)</td></tr>
-      <tr><td><strong>CPU</strong></td><td>2 vCPU</td></tr>
-      <tr><td><strong>RAM</strong></td><td>2 GB minimo, 4 GB consigliati</td></tr>
-      <tr><td><strong>Disco</strong></td><td>20 GB (stima: immagini circa 2 GB, database, log ruotati e margine per gli aggiornamenti)</td></tr>
-      <tr><td><strong>Crescita del disco</strong></td><td>Bassa: 7–25 KB per visita, circa 125 MB ogni 5.000 visite</td></tr>
-      <tr><td><strong>Rete</strong></td><td>Nome a dominio con certificato TLS; porte in § 5.4</td></tr>
-      <tr><td><strong>Accesso</strong></td><td>SSH per l'amministrazione</td></tr>
+      <tr><td><strong>Uso</strong></td><td>Valutazione e piloti con pochi medici; il testo può arrivare in ritardo rispetto alla visita</td><td>Uso dal vivo con trascrizione on-premise</td><td>Trascrizione e testo presso provider esterni</td></tr>
+      <tr><td><strong>CPU</strong></td><td>8 vCPU</td><td>16 vCPU</td><td>2 vCPU</td></tr>
+      <tr><td><strong>RAM</strong></td><td>16 GB</td><td>32 GB</td><td>4 GB</td></tr>
+      <tr><td><strong>GPU</strong></td><td class="dim">Non necessaria</td><td>Almeno una NVIDIA da 24 GB di VRAM (ad es. L4 o A10) con CUDA 12 e cuDNN 9</td><td class="dim">Non necessaria</td></tr>
+      <tr><td><strong>Disco</strong></td><td>50 GB</td><td>100 GB, SSD</td><td>20 GB</td></tr>
     </tbody>
   </table>
-  <p><strong>Carico.</strong> A riposo il backend usa circa 2 mCPU e 120 MiB di RAM. L'unica elaborazione locale significativa è la conversione audio con ffmpeg: circa 65 ms di CPU per blocco da 5 s, cioè l'1,5% di un core per visita in corso. <strong>Un core gestisce circa 50 visite contemporanee</strong> con margine (stima). Il recupero di una registrazione di 60 minuti richiede circa 4 s e 10 secondi-CPU e scrive temporaneamente circa 115 MB in <code>/tmp</code>.</p>
+  <p><strong>Per tutti i profili:</strong> Linux x86-64 con Docker Engine e plugin Compose (ad es. Ubuntu Server 24.04 LTS), con GPU anche driver NVIDIA e NVIDIA Container Toolkit; accesso SSH; nome a dominio con certificato TLS. Il database cresce di 7–25 KB per visita, circa 125 MB ogni 5.000 visite.</p>
+  <p><strong>Perché la GPU.</strong> Ogni visita in corso invia un blocco audio da 5 s ogni 5 s, e Whisper elabora l'audio in finestre da 30 s: ogni blocco costa al modello quasi quanto 30 s di audio. Su CPU un'istanza di MedWhisper impiega 7,6–9,8 s per blocco (misurato), quindi <strong>non tiene il passo nemmeno di una sola visita dal vivo</strong>. Con 100 medici e un picco ipotizzato di 30–50 visite registrate in contemporanea servono 6–10 blocchi trascritti al secondo, una capacità alla portata solo di una GPU.</p>
+  <p><strong>Il resto è leggero.</strong> A riposo il backend usa circa 2 mCPU e 120 MiB di RAM; la conversione audio con ffmpeg costa l'1,5% di un core per visita in corso, quindi un core regge circa 50 visite contemporanee (stima). PostgreSQL, web app e proxy richiedono complessivamente meno di 300 MiB.</p>
+  <div class="callout warn">
+    <span class="title">Il profilo con GPU è una stima</span>
+    <p>I valori della colonna «Produzione» derivano da dati pubblicati e dalle misure su CPU, non da un nostro test su GPU. Vanno confermati con un test di carico sull'hardware scelto, aggiungendo GPU o istanze ASR (<code>NUMBER_OF_MODELS</code>, circa 4–5 GB di VRAM ciascuna) secondo necessità. L'immagine ASR pubblicata è solo CPU: per la GPU va ricostruita su base NVIDIA CUDA 12 + cuDNN 9.</p>
+  </div>
 
-  <h3><span class="num">5.2</span>Trascrizione on-premise (opzionale)</h3>
-  <p>Si applica solo se si esegue il servizio <code>scribeaid-asr</code> con MedWhisper (build CTranslate2) e si aggiunge ai requisiti precedenti. Il servizio può girare sullo stesso host o su un host dedicato.</p>
+  <h3><span class="num">5.2</span>Trascrizione on-premise: CPU e GPU</h3>
+  <p>Il servizio <code>scribeaid-asr</code> con MedWhisper (build CTranslate2) può girare sullo stesso host di ScribeAId o su un host dedicato.</p>
   <table>
     <thead><tr><th style="width:22%">Parametro</th><th style="width:39%">Su CPU</th><th>Su GPU</th></tr></thead>
     <tbody>
       <tr><td><strong>Risorse per istanza</strong></td><td>4 core e circa 4,5 GB di RAM (misurato)</td><td>Circa 4–5 GB di VRAM (stima)</td></tr>
-      <tr><td><strong>Configurazione tipica</strong></td><td>2 istanze: fino a 8 core, 6,7 GB di RAM di picco</td><td>NVIDIA con CUDA 12 e cuDNN 9; 8 GB di VRAM per 2 istanze, 16 GB consigliati; host 4 vCPU e 8 GB di RAM (stima)</td></tr>
-      <tr><td><strong>Prestazioni</strong></td><td>Registrazioni lunghe a 0,4–0,5× la loro durata; un blocco live da 5 s richiede 7,6–9,8 s, quindi <strong>non tiene il passo di una visita dal vivo</strong></td><td>Adatta all'uso dal vivo</td></tr>
+      <tr><td><strong>Prestazioni</strong></td><td>Registrazioni lunghe a 0,4–0,5× la loro durata; blocco live da 5 s in 7,6–9,8 s</td><td>Adatta all'uso dal vivo</td></tr>
       <tr><td><strong>Disco</strong></td><td colspan="2">Modello 3,1 GB (circa 1,8 GB scaricati al primo avvio) più immagine 0,8 GB; volume persistente per non riscaricarlo</td></tr>
-      <tr><td><strong>Uso consigliato</strong></td><td>Bassi volumi, trascrizione che può restare indietro rispetto alla visita</td><td>Uso dal vivo a qualsiasi scala</td></tr>
+      <tr><td><strong>Uso consigliato</strong></td><td>Prove e piloti</td><td>Produzione</td></tr>
     </tbody>
   </table>
-  <p class="dim" style="font-size:8.2pt">Misure CPU rilevate su Apple M4 Pro (container linux/arm64), da ripetere sull'hardware di destinazione. L'immagine pubblicata è solo CPU: per la GPU va ricostruita su base NVIDIA CUDA 12 + cuDNN 9.</p>
+  <p class="dim" style="font-size:8.2pt">Misure CPU rilevate su Apple M4 Pro (container linux/arm64), da ripetere sull'hardware di destinazione: server x86 con AVX-512 possono essere sensibilmente più veloci.</p>
 
   <h3><span class="num">5.3</span>Software e dipendenze</h3>
   <p>Tutti i servizi sono <strong>contenuti in Docker</strong> e configurati da un unico file <code>.env</code>; sull'host servono solo Docker Engine e il plugin Compose.</p>
@@ -741,7 +742,7 @@
   <pre>git clone https://github.com/ReportAId/scribeaid-oss.git &amp;&amp; cd scribeaid-oss
 cp .env.production.example .env      # compilare i valori REQUIRED
 docker compose -f docker-compose.prod.yml up -d</pre>
-  <p>Il servizio <code>migrate</code> applica le migrazioni del database prima dell'avvio del backend. Verifica finale: tutti i servizi <code>healthy</code>, accesso con il proprio account, registrazione di una breve visita e sua riapertura da un altro browser.</p>
+  <p>Il servizio <code>migrate</code> applica le migrazioni del database prima dell'avvio del backend. Verifica finale: tutti i servizi <code>healthy</code>, accesso con il proprio account, registrazione di una breve visita e sua riapertura da un altro browser. Tutte le impostazioni sono variabili d'ambiente, elencate con i valori predefiniti in <code>.env.production.example</code>; i dettagli sono in <code>docs/production.md</code> e <code>docs/deployment.md</code>.</p>
   <h4>Aggiornamento e ritorno alla versione precedente</h4>
   <p>Dopo aver letto le note di rilascio e fatto un backup: impostare la nuova versione in <code>SCRIBEAID_VERSION</code>, poi <code>pull</code> e <code>up -d</code>. Le migrazioni ripartono automaticamente. Per tornare indietro si reimposta la versione precedente: le immagini più vecchie ignorano le tabelle più recenti.</p>
   <h4>Backup e ripristino</h4>
@@ -761,7 +762,6 @@ docker compose -f docker-compose.prod.yml up -d</pre>
   <ul>
     <li><strong>Categoria particolare.</strong> Audio, trascrizioni, referti e anagrafiche sono dati relativi alla salute (art. 9): serve una base giuridica esplicita, non il solo legittimo interesse.</li>
     <li><strong>Il provider di IA è un responsabile del trattamento.</strong> Servono un accordo di trattamento dei dati (art. 28), un meccanismo di trasferimento lecito se il trattamento avviene fuori dallo Spazio economico europeo e la conferma scritta che i dati non sono usati per l'addestramento. Un provider con dati in UE o la trascrizione on-premise sono le leve principali se il trasferimento non è accettabile.</li>
-    <li><strong>Pseudonimizzazione non è anonimizzazione.</strong> Un testo clinico libero resta riconducibile alla persona attraverso date, condizioni rare e percorsi di cura: anche i dati pseudonimizzati restano dati personali.</li>
     <li><strong>Registrazioni.</strong> La voce è il dato a rischio più alto. ScribeAId non conserva l'audio sul server; la struttura deve comunque decidere esplicitamente come trattare eventuali registrazioni conservate altrove.</li>
     <li><strong>Valutazione d'impatto.</strong> Per il trattamento sistematico di dati sanitari con nuove tecnologie si raccomanda una valutazione d'impatto (art. 35) prima della messa in servizio.</li>
   </ul>
@@ -790,23 +790,6 @@ docker compose -f docker-compose.prod.yml up -d</pre>
   <p>Supporto commerciale, assistenza all'installazione, consulenza e licenza commerciale: <strong>scribeaid@reportaid.ai</strong>. Domande sul progetto: issue su GitHub; vulnerabilità: procedura riservata in <code>SECURITY.md</code>.</p>
 </section>
 
-<!-- ============================ APPENDICE ============================ -->
-<section class="chapter">
-  <h2><span class="num">A</span>Appendice: configurazione ed endpoint</h2>
-  <p style="margin-top:2mm">Tutte le impostazioni sono variabili d'ambiente, elencate con i valori predefiniti in <code>.env.production.example</code>. Approfondimenti nel repository: <code>docs/architecture.md</code>, <code>docs/production.md</code>, <code>docs/deployment.md</code>, <code>docs/requirements.md</code>, <code>docs/privacy.md</code>.</p>
-  <h3>Endpoint principali</h3>
-  <table>
-    <thead><tr><th style="width:46%">Endpoint</th><th>Funzione</th></tr></thead>
-    <tbody>
-      <tr><td><code>WS /ws/transcribe</code></td><td>Trascrizione in streaming dei blocchi audio</td></tr>
-      <tr><td><code>POST /api/audio/transcribe-recording</code></td><td>Trascrizione della registrazione completa (recupero)</td></tr>
-      <tr><td><code>POST /api/report/generate</code></td><td>Verifica della visita e generazione del referto per sezioni</td></tr>
-      <tr><td><code>/api/v1/</code> doctor, config, templates, patients, visits, reports</td><td>Dati clinici, isolati per account; <code>DELETE /api/v1/account</code> cancella l'account e tutti i suoi dati</td></tr>
-      <tr><td><code>GET /api/health</code>, <code>GET /api/ready</code></td><td>Stato del servizio e del database, senza login</td></tr>
-    </tbody>
-  </table>
-
-</section>
 
 </main>
 </body>
