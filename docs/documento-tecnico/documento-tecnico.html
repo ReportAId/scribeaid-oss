@@ -250,7 +250,7 @@
       <li><strong>Referto fedele e strutturato.</strong> Sezioni definite dal template, regole di fedeltà alla trascrizione, parole incerte marcate con <code>[?]</code>, verifica preliminare che la registrazione sia una visita.</li>
       <li><strong>Due soli servizi esterni, entrambi sostituibili.</strong> Speech-to-text e modello linguistico si configurano con variabili d'ambiente, senza modifiche al codice. La trascrizione può restare interamente on-premise.</li>
       <li><strong>Accesso tramite Single Sign-On</strong> con l'identity provider della struttura (OpenID Connect).</li>
-      <li><strong>Codice aperto</strong> con licenza AGPL-3.0, senza licenze per utente.</li>
+      <li><strong>Codice aperto</strong> con licenza AGPL-3.0, senza licenze per utente. È disponibile anche una <strong>licenza commerciale</strong>, che comprende il supporto alla certificazione come dispositivo medico.</li>
     </ul>
   </div>
 
@@ -766,7 +766,7 @@ docker compose -f docker-compose.prod.yml up -d</pre>
     <li><strong>Valutazione d'impatto.</strong> Per il trattamento sistematico di dati sanitari con nuove tecnologie si raccomanda una valutazione d'impatto (art. 35) prima della messa in servizio.</li>
   </ul>
   <h4>Dispositivi medici</h4>
-  <p>ScribeAId <strong>non è marcato CE</strong> e non è certificato ai sensi del Regolamento (UE) 2017/745 (MDR). Un software di documentazione clinica può rientrare nella definizione di dispositivo medico a seconda della destinazione d'uso, in particolare se presentato come supporto a decisioni diagnostiche o terapeutiche anziché come strumento di documentazione. Immetterlo sul mercato o metterlo in servizio come dispositivo è un progetto regolatorio a sé.</p>
+  <p>ScribeAId <strong>non è marcato CE</strong> e non è certificato ai sensi del Regolamento (UE) 2017/745 (MDR). Un software di documentazione clinica può rientrare nella definizione di dispositivo medico a seconda della destinazione d'uso, in particolare se presentato come supporto a decisioni diagnostiche o terapeutiche anziché come strumento di documentazione. Immetterlo sul mercato o metterlo in servizio come dispositivo è un progetto regolatorio a sé, per il quale la <strong>licenza commerciale</strong> di ScribeAId comprende il supporto di ReportAId alla certificazione come dispositivo medico ai sensi del MDR.</p>
   <div class="callout">
     <span class="title">Il medico resta nel processo</span>
     <p>Ogni referto generato deve essere rivisto e approvato dal medico prima dell'uso. La supervisione umana è un vincolo di progetto di ScribeAId, non un'opzione di configurazione.</p>
@@ -786,8 +786,8 @@ docker compose -f docker-compose.prod.yml up -d</pre>
 
 <!-- ============================ 9 ============================ -->
   <h2 style="margin-top:8mm"><span class="num">9</span>Licenza e supporto</h2>
-  <p>ScribeAId è distribuito con licenza <strong>GNU Affero General Public License v3.0</strong>. Chi offre a terzi come servizio una versione <em>modificata</em> deve renderne disponibile il codice sorgente agli utenti; l'uso senza modifiche, o con modifiche solo interne, non comporta questo obbligo. Se l'AGPL non è compatibile con il proprio caso, per esempio per l'integrazione in un prodotto proprietario, è disponibile una <strong>licenza commerciale</strong>.</p>
-  <p>Supporto commerciale, assistenza all'installazione, consulenza e licenza commerciale: <strong>scribeaid@reportaid.ai</strong>. Le domande sull'uso del progetto vanno aperte come issue o discussioni su GitHub; le vulnerabilità si segnalano in modo riservato secondo <code>SECURITY.md</code>, non con issue pubbliche.</p>
+  <p>ScribeAId è distribuito con licenza <strong>GNU Affero General Public License v3.0</strong>. Chi offre a terzi come servizio una versione <em>modificata</em> deve renderne disponibile il codice sorgente agli utenti; l'uso senza modifiche, o con modifiche solo interne, non comporta questo obbligo. Se l'AGPL non è compatibile con il proprio caso, per esempio per l'integrazione in un prodotto proprietario, è disponibile una <strong>licenza commerciale</strong>, che comprende anche il supporto alla certificazione come dispositivo medico (§ 8).</p>
+  <p>Supporto commerciale, assistenza all'installazione, consulenza e licenza commerciale: <strong>scribeaid@reportaid.ai</strong>. Domande sul progetto: issue su GitHub; vulnerabilità: procedura riservata in <code>SECURITY.md</code>.</p>
 </section>
 
 <!-- ============================ APPENDICE ============================ -->
@@ -803,7 +803,6 @@ docker compose -f docker-compose.prod.yml up -d</pre>
       <tr><td><code>POST /api/report/generate</code></td><td>Verifica della visita e generazione del referto per sezioni</td></tr>
       <tr><td><code>/api/v1/</code> doctor, config, templates, patients, visits, reports</td><td>Dati clinici, isolati per account; <code>DELETE /api/v1/account</code> cancella l'account e tutti i suoi dati</td></tr>
       <tr><td><code>GET /api/health</code>, <code>GET /api/ready</code></td><td>Stato del servizio e del database, senza login</td></tr>
-      <tr><td><code>POST /v1/audio/transcriptions</code> (ASR)</td><td>Trascrizione compatibile OpenAI del servizio <code>scribeaid-asr</code></td></tr>
     </tbody>
   </table>
 
