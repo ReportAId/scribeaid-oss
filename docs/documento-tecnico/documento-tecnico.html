@@ -333,8 +333,8 @@
       <tr><td><strong>Web app</strong></td><td>React; immagine <code>scribeaid-web</code>, file statici</td><td>Interfaccia del medico: visite, registrazione, revisione e modifica del referto, impostazioni e template.</td></tr>
       <tr><td><strong>Backend</strong></td><td>Python, FastAPI; immagine <code>scribeaid-backend</code></td><td>Trascrizione in streaming e da file, verifica della visita, generazione del referto, API dei dati clinici <code>/api/v1</code>.</td></tr>
       <tr><td><strong>Database</strong></td><td>PostgreSQL 15+ (17 nella configurazione fornita)</td><td>Medici, impostazioni, template, pazienti, visite e referti. Migrazioni con Alembic.</td></tr>
-      <tr><td><strong>Reverse proxy</strong></td><td>Caddy 2, oppure il proxy già in uso presso il cliente</td><td>Terminazione TLS, instradamento su un'unica origine, verifica del login su ogni richiesta.</td></tr>
-      <tr><td><strong>Login proxy</strong></td><td>oauth2-proxy</td><td>Autenticazione OpenID Connect verso l'identity provider del cliente; inoltra l'identità al backend.</td></tr>
+      <tr><td><strong>Reverse proxy</strong></td><td>A scelta del cliente; Caddy 2 nell'installazione di riferimento</td><td>Terminazione TLS, instradamento su un'unica origine, verifica del login su ogni richiesta.</td></tr>
+      <tr><td><strong>Login proxy</strong></td><td>A scelta del cliente; oauth2-proxy nell'installazione di riferimento</td><td>Autenticazione OpenID Connect verso l'identity provider del cliente; inoltra l'identità al backend.</td></tr>
       <tr><td><strong>ASR</strong> <span class="pill grey">opzionale</span></td><td>FastAPI + faster-whisper (CTranslate2); immagine <code>scribeaid-asr</code></td><td>Speech-to-text on-premise con il modello MedWhisper, esposto come API compatibile OpenAI.</td></tr>
       <tr><td><strong>Shell desktop</strong> <span class="pill amber">sperimentale</span></td><td>Electron</td><td>Applicazione desktop che carica la stessa web app.</td></tr>
     </tbody>
@@ -371,7 +371,7 @@
 <section class="chapter">
   <h2><span class="num">3</span>Architettura e Flusso dei Dati</h2>
   <h3 style="margin-top:2mm"><span class="num">3.1</span>Architettura di installazione</h3>
-  <p>Il browser parla con <strong>un'unica origine</strong> HTTPS. Il reverse proxy è l'unico servizio con porte pubblicate: verifica il login con oauth2-proxy su ogni richiesta, inoltra <code>/api</code> e <code>/ws</code> al backend e tutto il resto alla web app. Gli altri servizi comunicano solo sulla rete interna dei container.</p>
+  <p>Il browser parla con <strong>un'unica origine</strong> HTTPS. Il reverse proxy è l'unico servizio raggiungibile dai client: verifica il login su ogni richiesta tramite il login proxy, inoltra <code>/api</code> e <code>/ws</code> al backend e tutto il resto alla web app. La figura mostra l'installazione di riferimento, in cui questi ruoli sono svolti da Caddy e oauth2-proxy.</p>
 
   <figure>
     <svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architettura di installazione su server singolo">
@@ -451,7 +451,7 @@
       <text x="446" y="40" class="g halo">OIDC (in uscita)</text>
       <text x="142" y="272" class="g">Solo Caddy pubblica porte sull'host.</text><text x="142" y="285" class="g">Volumi: scribeaid-postgres-data (dati clinici), caddy-data (certificati), asr-models.</text>
     </svg>
-    <figcaption><b>Figura 2.</b> Installazione di riferimento con <code>docker-compose.prod.yml</code>. Le frecce tratteggiate indicano il servizio di trascrizione on-premise, attivo solo con il profilo <code>asr</code>.</figcaption>
+    <figcaption><b>Figura 2.</b> Installazione di riferimento con <code>docker-compose.prod.yml</code>. Caddy e oauth2-proxy sono scelte di ReportAId, sostituibili dal cliente. Le frecce tratteggiate indicano la trascrizione on-premise, attiva solo con il profilo <code>asr</code>.</figcaption>
   </figure>
 
   <table>
@@ -463,6 +463,16 @@
       <tr><td><code>/*</code></td><td>web :3000</td><td><span class="yes">sì</span></td><td>Applicazione</td></tr>
     </tbody>
   </table>
+  <div class="callout neutral">
+    <span class="title">Reverse proxy e login proxy sono a scelta del cliente</span>
+    <p>Caddy e oauth2-proxy sono i componenti inclusi nell'installazione di riferimento, non un requisito di ScribeAId. Si possono sostituire con qualsiasi soluzione equivalente già in uso presso la struttura (un altro reverse proxy o bilanciatore, un ingress Kubernetes, un altro proxy di autenticazione OIDC) e non devono necessariamente stare nella rete Docker né sullo stesso host. Qualunque soluzione deve:</p>
+    <ul>
+      <li>servire tutto su un'unica origine HTTPS, con upgrade WebSocket su <code>/ws</code>, corpo fino a 100 MB e timeout di almeno 300 s;</li>
+      <li>richiedere il login su ogni percorso, tranne <code>/api/health</code> e <code>/api/ready</code>;</li>
+      <li>passare al backend l'identità dell'utente in header (nomi configurabili con <code>AUTH_*_HEADER</code>) e rimuovere gli stessi header dalle richieste dei client;</li>
+      <li>essere l'unica via per raggiungere il backend (rete, firewall o NetworkPolicy).</li>
+    </ul>
+  </div>
 
   <h3><span class="num">3.2</span>Una visita, passo per passo</h3>
   <figure>
@@ -668,7 +678,7 @@
   <p>Tutti i servizi sono <strong>contenuti in Docker</strong> e configurati da un unico file <code>.env</code>; sull'host servono solo Docker Engine e il plugin Compose.</p>
   <ul>
     <li><strong>Immagini ScribeAId</strong>: <code>ghcr.io/reportaid/scribeaid-web</code>, <code>-backend</code> e, opzionale, <code>-asr</code>. Release versionate <code>X.Y.Z</code> per linux/amd64 e linux/arm64, con la stessa versione per tutte; i container girano con utente non privilegiato.</li>
-    <li><strong>Immagini di terze parti</strong>: <code>caddy:2.11-alpine</code>, <code>oauth2-proxy:v7.15.0-alpine</code>, <code>postgres:17-alpine</code>. Il database può essere qualsiasi PostgreSQL 15 o successivo, anche gestito.</li>
+    <li><strong>Immagini di terze parti</strong>: <code>caddy:2.11-alpine</code> e <code>oauth2-proxy:v7.15.0-alpine</code> (sostituibili, § 3.1), <code>postgres:17-alpine</code>. Il database può essere qualsiasi PostgreSQL 15 o successivo, anche gestito.</li>
   </ul>
 
   <h3><span class="num">5.4</span>Rete</h3>
@@ -715,9 +725,9 @@
   <h2><span class="num">6</span>Sicurezza e Autenticazione</h2>
   <ul>
     <li><strong>Cifratura in transito.</strong> Tutto il traffico tra browser e server è HTTPS, compreso lo streaming audio (WebSocket su <code>wss://</code>). Il certificato è emesso automaticamente da Let's Encrypt oppure fornito dal terminatore TLS del cliente. Le chiamate ai provider di IA e all'identity provider avvengono in HTTPS.</li>
-    <li><strong>Single Sign-On (OIDC).</strong> L'accesso passa da oauth2-proxy verso l'identity provider della struttura, per esempio Microsoft Entra ID, Google Workspace, Keycloak o Authentik, con flusso Authorization Code e PKCE (S256). Il cookie di sessione è cifrato e inviato solo su HTTPS. Possono accedere solo gli utenti dei domini email autorizzati (<code>OIDC_EMAIL_DOMAINS</code>) e ammessi dalle regole dell'identity provider. Il backend non gestisce password né sessioni.</li>
+    <li><strong>Single Sign-On (OIDC).</strong> L'accesso passa dal login proxy (oauth2-proxy nell'installazione di riferimento) verso l'identity provider della struttura, per esempio Microsoft Entra ID, Google Workspace, Keycloak o Authentik, con flusso Authorization Code e PKCE (S256). Il cookie di sessione è cifrato e inviato solo su HTTPS. Possono accedere solo gli utenti dei domini email autorizzati (<code>OIDC_EMAIL_DOMAINS</code>) e ammessi dalle regole dell'identity provider. Il backend non gestisce password né sessioni.</li>
     <li><strong>Login su ogni percorso.</strong> Tutte le richieste, applicazione, API e WebSocket, richiedono un accesso valido; fanno eccezione solo i controlli di stato <code>/api/health</code> e <code>/api/ready</code>.</li>
-    <li><strong>Protezione dell'identità.</strong> Il backend si fida degli header di identità aggiunti dal login proxy. Per questo il reverse proxy <strong>rimuove</strong> ogni header <code>X-Auth-Request-*</code> inviato dai client, e il backend non è raggiungibile se non attraverso il proxy: solo Caddy pubblica porte sull'host. Su Kubernetes la stessa garanzia si ottiene con una NetworkPolicy.</li>
+    <li><strong>Protezione dell'identità.</strong> Il backend si fida degli header di identità aggiunti dal login proxy. Per questo il reverse proxy <strong>rimuove</strong> ogni header <code>X-Auth-Request-*</code> inviato dai client, e il backend non è raggiungibile se non attraverso il proxy: nell'installazione di riferimento solo Caddy pubblica porte sull'host; con altri componenti, o su Kubernetes, la stessa garanzia si ottiene con firewall o NetworkPolicy.</li>
     <li><strong>Isolamento dei dati.</strong> Ogni identità ha un proprio account; ogni accesso ai dati è vincolato all'account dell'utente e le risorse altrui risultano inesistenti (§ 4.2).</li>
     <li><strong>Minimizzazione.</strong> L'audio non viene conservato sul server; la copia di sicurezza nel browser è cancellata appena creato il referto o al logout. Il medico può cancellare tutti i propri dati dalle impostazioni.</li>
     <li><strong>Log.</strong> Il backend registra eventi strutturati con durate, dimensioni ed esiti, <strong>senza trascrizioni né referti</strong>. I log di accesso contengono URL e indirizzi IP e vanno trattati con le stesse regole di conservazione dei dati clinici. I log dei container sono ruotati (5 file da 10 MB per servizio).</li>
