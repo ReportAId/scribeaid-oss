@@ -159,9 +159,9 @@ test("can get all patients", async ({ page }) => {
   const api = await getApiHandle(page);
   const patientPayloads = [
     {
-      fiscalCode: "RDRTLS11L41G202H",
-      name: "ETHEL ESTEFANIA",
-      surname: "RODRIGUEZ TAPIA",
+      fiscalCode: "GLLNMR90A41H501U",
+      name: "ANNA MARIA",
+      surname: "GIALLI NERI",
     },
     {
       fiscalCode: "VRDLGI88A01F205X",

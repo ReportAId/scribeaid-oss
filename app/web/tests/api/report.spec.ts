@@ -59,7 +59,7 @@ async function createVisitAndReport(page: Page, transcription: string) {
   const createdVisit = await page.evaluate(
     async ([handle, templateId]) => {
       return await handle.createVisit({
-        fiscalCode: "RDRTLS11L41G202H",
+        fiscalCode: "GLLNMR90A41H501U",
         templateId,
       });
     },
