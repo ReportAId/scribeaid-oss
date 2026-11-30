@@ -6,8 +6,6 @@
 # Keep real datasets outside the repository; commit only synthetic fixtures.
 
 # Hospital / EHR exports
-hsrr*.csv
-**/hsrr*.csv
 patients*.csv
 reports*.csv
 referti/
