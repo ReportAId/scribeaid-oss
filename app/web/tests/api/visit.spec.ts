@@ -25,7 +25,7 @@ test.afterEach(async ({ page }) => {
 
 test("can create a visit", async ({ page }) => {
   const visitPayload = {
-    fiscalCode: "RDRTLS11L41G202H",
+    fiscalCode: "GLLNMR90A41H501U",
     templateId: "default_0",
   };
 
@@ -53,9 +53,9 @@ test("can get a visit by id", async ({ page }) => {
   const api = await getApiHandle(page);
 
   const visitData = {
-    fiscalCode: "RDRTLS11L41G202H",
-    firstName: "ETHEL ESTEFANIA",
-    lastName: "RODRIGUEZ TAPIA",
+    fiscalCode: "GLLNMR90A41H501U",
+    firstName: "ANNA MARIA",
+    lastName: "GIALLI NERI",
   };
 
   const createdVisit = await page.evaluate(
@@ -82,9 +82,9 @@ test("can get visits by template id", async ({ page }) => {
   // Create patient
   const patient = await page.evaluate((handle: Api) => {
     return handle.createPatient({
-      fiscalCode: "RDRTLS11L41G202H",
-      name: "ETHEL ESTEFANIA",
-      surname: "RODRIGUEZ TAPIA",
+      fiscalCode: "GLLNMR90A41H501U",
+      name: "ANNA MARIA",
+      surname: "GIALLI NERI",
     });
   }, api);
 
@@ -150,9 +150,9 @@ test("can get visits by template id", async ({ page }) => {
 // test("can get visits by date range", async ({ page }) => {
 //   // Create patient
 //   const patientPayload = {
-//     fiscalCode: "RDRTLS11L41G202H",
-//     name: "ETHEL ESTEFANIA",
-//     surname: "RODRIGUEZ TAPIA",
+//     fiscalCode: "GLLNMR90A41H501U",
+//     name: "ANNA MARIA",
+//     surname: "GIALLI NERI",
 //   };
 //   await page.evaluate(
 //     ([handle, payload]) => {
@@ -215,9 +215,9 @@ test("keeps patients without an email apart by fiscal code", async ({
 }) => {
   const api = await getApiHandle(page);
   const patientIds = await page.evaluate(async (handle: Api) => {
-    const first = await handle.createVisit({ fiscalCode: "RDRTLS11L41G202H" });
+    const first = await handle.createVisit({ fiscalCode: "GLLNMR90A41H501U" });
     const second = await handle.createVisit({ fiscalCode: "RSSMRA80A01H501U" });
-    const again = await handle.createVisit({ fiscalCode: "rdrtls11l41g202h" });
+    const again = await handle.createVisit({ fiscalCode: "gllnmr90a41h501u" });
     return [first.patientId, second.patientId, again.patientId];
   }, api);
   expect(patientIds[0]).not.toBe(patientIds[1]);
