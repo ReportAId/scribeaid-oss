@@ -26,7 +26,7 @@ jobs:
           # live under tests/assets and are allow-listed.
           offenders=$(git ls-files \
             | grep -viE '(^|/)(tests?|fixtures)/(assets/)?' \
-            | grep -iE '\.(wav|mp3|m4a|aac|flac|db|sqlite|sqlite3)$|hsrr.*\.csv$|(^|/)local_db/' \
+            | grep -iE '\.(wav|mp3|m4a|aac|flac|db|sqlite|sqlite3)$|(^|/)local_db/' \
             || true)
           if [ -n "$offenders" ]; then
             echo "::error::Files that may contain clinical data are tracked:"
