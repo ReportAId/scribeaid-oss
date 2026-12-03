@@ -5,7 +5,6 @@ import { patient } from "./patient";
 import { transcription } from "./transcription";
 import { report } from "./report";
 import { visit } from "./visit";
-import { monitoring } from "./monitoring";
 import { audio } from "./audio";
 import { template } from "./template";
 
@@ -19,7 +18,6 @@ export const __api: Api = {
   ...transcription,
   ...report,
   ...visit,
-  ...monitoring,
   ...audio,
   ...template,
 };

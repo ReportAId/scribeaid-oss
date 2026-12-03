@@ -134,21 +134,6 @@ export interface IDoctorService {
   }): Promise<DoctorData>;
 }
 
-export interface IConversationRepository {
-  getAll(): Promise<any>;
-  createMany(conversations: any[]): Promise<any>;
-}
-
-export interface IConversationService {
-  getConversations: IConversationRepository["getAll"];
-  saveConversations: IConversationRepository["createMany"];
-  generateSummary(transcription: string): Promise<any>;
-}
-
-export interface IMonitoringService {
-  open(): void;
-}
-
 type ReportSection = {
   id: string;
   title: string;
@@ -475,7 +460,6 @@ export type Api = {
   resetAppConfig: IConfigService["resetAppConfig"];
 
   // Dashboard
-  openMonitoring: IMonitoringService["open"];
 
   // Doctor
   createDoctor: IDoctorService["createDoctor"];

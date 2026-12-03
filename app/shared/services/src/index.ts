@@ -4,6 +4,5 @@ export * from "./patient";
 export * from "./report";
 export * from "./transcription";
 export * from "./config";
-export * from "./monitoring";
 export * from "./visit";
 export * from "./template";

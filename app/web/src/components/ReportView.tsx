@@ -23,11 +23,9 @@ import { useAutosave, type SaveState } from "@/lib/report-autosave";
 
 export function ReportView({
   report,
-  editable,
   transcription,
 }: {
   report: ReportData;
-  editable?: boolean;
   transcription?: string | null;
 }) {
   const sections = Array.isArray(report.sections) ? [...report.sections] : [];
@@ -35,10 +33,6 @@ export function ReportView({
   const sortedSections = sections.sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
   );
-
-  if (editable) {
-    throw new Error("Editing not implemented yet");
-  }
 
   return (
     <div className="flex flex-col gap-4">
