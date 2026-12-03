@@ -29,8 +29,8 @@
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {
     "shared-config": "link:../config",
-    "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "codice-fiscale-js": "^2.3.23"
