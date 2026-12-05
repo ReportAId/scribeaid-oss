@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Guard against clinical data being committed
+  # ---------------------------------------------------------------------------
+  data-guard:
+    name: Clinical data guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Reject patient data and databases
+        run: |
+          set -euo pipefail
+          # Anything matching these must never be tracked. Synthetic test fixtures
+          # live under tests/assets and are allow-listed.
+          offenders=$(git ls-files \
+            | grep -viE '(^|/)(tests?|fixtures)/(assets/)?' \
+            | grep -iE '\.(wav|mp3|m4a|aac|flac|db|sqlite|sqlite3)$|(^|/)local_db/' \
+            || true)
+          if [ -n "$offenders" ]; then
+            echo "::error::Files that may contain clinical data are tracked:"
+            echo "$offenders"
+            exit 1
+          fi
+          echo "No clinical data found in tracked files."
+
+      # The gitleaks GitHub Action requires a paid licence for organisation
+      # repositories; the CLI itself is free, so we run the released binary.
+      - name: Scan for secrets
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          set -euo pipefail
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin gitleaks
+          gitleaks dir . --no-banner --redact --verbose
+
+  # ---------------------------------------------------------------------------
+  # Frontend workspace
+  # ---------------------------------------------------------------------------
+  app:
+    name: App (lint, typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      # The workspace manifest lives in app/, so point the action at it to pick
+      # up the pinned packageManager version.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # web and desktop consume the shared packages through their emitted .d.ts,
+      # so these must be built before typecheck and build. Same order as the Dockerfile.
+      - run: pnpm build:shared
+
+      - run: pnpm -r lint
+
+      - run: pnpm -r typecheck
+
+      - run: pnpm --filter web build
+
+      - name: Check formatting
+        run: pnpm format:check
+
+  # Playwright suites against the Vite dev server (started by the config's
+  # webServer). Backend and speech-to-text calls are mocked in the tests.
+  app-browser:
+    name: App (browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:shared
+
+      - name: Install Chromium
+        working-directory: app/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright
+        working-directory: app/web
+        run: pnpm exec playwright test --project=chromium
+
+      - name: Upload traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results
+          path: app/web/test-results/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Backend
+  # ---------------------------------------------------------------------------
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: scribeaid_test
+          POSTGRES_USER: scribeaid
+          POSTGRES_PASSWORD: scribeaid
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scribeaid -d scribeaid_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://scribeaid:scribeaid@127.0.0.1:5432/scribeaid_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - run: uv sync --locked
+
+      - run: uv run pytest -v
+
+  # ---------------------------------------------------------------------------
+  # Self-hosted transcription service
+  # ---------------------------------------------------------------------------
+  asr:
+    name: ASR (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: asr
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: asr/uv.lock
+
+      - run: uv sync --locked
+
+      # The model is stubbed in these tests, so no weights are downloaded.
+      - run: uv run pytest -v

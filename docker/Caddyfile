@@ -1,0 +1,45 @@
+# Reverse proxy for docker-compose.prod.yml. Every path needs a login through
+# oauth2-proxy except the health checks and oauth2-proxy's own endpoints.
+{
+	email {$ACME_EMAIL}
+}
+
+# A domain name gets an automatic Let's Encrypt certificate; ":80" serves plain
+# HTTP behind a TLS terminator you already run.
+{$SCRIBEAID_DOMAIN} {
+	route {
+		# The backend trusts these headers: never accept them from clients.
+		request_header -X-Auth-Request-*
+
+		handle /oauth2/* {
+			reverse_proxy oauth2-proxy:4180
+		}
+
+		@health path /api/health /api/ready
+		handle @health {
+			reverse_proxy scribeaid-backend:8000
+		}
+
+		handle {
+			forward_auth oauth2-proxy:4180 {
+				uri /oauth2/auth
+				copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Preferred-Username
+				@unauthorized status 401
+				handle_response @unauthorized {
+					redir * /oauth2/sign_in?rd={uri}
+				}
+			}
+
+			@backend path /api/* /ws/*
+			handle @backend {
+				# Visit audio uploads; a long report takes up to a few minutes.
+				request_body {
+					max_size 100MB
+				}
+				reverse_proxy scribeaid-backend:8000
+			}
+
+			reverse_proxy scribeaid-web:3000
+		}
+	}
+}

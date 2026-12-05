@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "strict": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler", // changed from "Node" to "bundler"
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "composite": false,
+
+    "declaration": true,
+    "declarationMap": true,
+    "emitDeclarationOnly": true, // emit only declarations, no JS
+
+    "noEmit": false, // must be false to emit declarations
+    "types": []
+  },
+  "include": ["src"]
+}

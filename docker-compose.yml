@@ -1,0 +1,117 @@
+services:
+  scribeaid-gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:8080"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      scribeaid-web:
+        condition: service_healthy
+      scribeaid-backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  scribeaid-web:
+    image: scribeaid-web:local
+    build:
+      context: ./app
+      target: web
+      args:
+        # This stack has no login proxy, so data stays in the browser.
+        DATA_STORAGE: local
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      TZ: Europe/Rome
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  scribeaid-backend:
+    image: scribeaid-backend:local
+    build:
+      context: ./backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-8099}:8000"
+    environment:
+      PYTHONPATH: /app
+      TZ: Europe/Rome
+      # Every variable the backend reads. Empty means "use the backend default";
+      # the auth and storage settings reject empty values, so they repeat the
+      # backend defaults here.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_REPORT_MODEL: ${OPENAI_REPORT_MODEL:-}
+      OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-}
+      OPENAI_VISIT_CHECK_MODEL: ${OPENAI_VISIT_CHECK_MODEL:-}
+      OPENAI_AGENT_MODEL: ${OPENAI_AGENT_MODEL:-}
+      OPENAI_GUIDELINES_MODEL: ${OPENAI_GUIDELINES_MODEL:-}
+      REPORT_HEADER: ${REPORT_HEADER:-}
+      REPORT_LOGO_URL: ${REPORT_LOGO_URL:-}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-}
+      TRANSCRIPTION_BASE_URL: ${TRANSCRIPTION_BASE_URL:-}
+      TRANSCRIPTION_API_KEY: ${TRANSCRIPTION_API_KEY:-}
+      API_PREFIX: ${API_PREFIX:-}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
+      STORAGE_MODE: ${STORAGE_MODE:-local}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-5}
+      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-10}
+      DATABASE_POOL_TIMEOUT_SECONDS: ${DATABASE_POOL_TIMEOUT_SECONDS:-30}
+      DATABASE_CONNECT_TIMEOUT_SECONDS: ${DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
+      AUTH_MODE: ${AUTH_MODE:-disabled}
+      AUTH_ISSUER: ${AUTH_ISSUER:-}
+      AUTH_SUBJECT_HEADER: ${AUTH_SUBJECT_HEADER:-X-Auth-Request-Subject}
+      AUTH_EMAIL_HEADER: ${AUTH_EMAIL_HEADER:-X-Auth-Request-Email}
+      AUTH_NAME_HEADER: ${AUTH_NAME_HEADER:-X-Auth-Request-User}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  scribeaid-asr:
+    image: ghcr.io/reportaid/scribeaid-asr:latest
+    profiles: ["local-asr"]
+    restart: unless-stopped
+    ports:
+      - "${ASR_PORT:-8000}:8000"
+    environment:
+      TZ: Europe/Rome
+      WHISPER_MODEL: ${WHISPER_MODEL:-ReportAId/medwhisper-large-v3-ita-ct2}
+      NUMBER_OF_MODELS: ${NUMBER_OF_MODELS:-2}
+    volumes:
+      - asr-models:/home/app/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
+
+volumes:
+  asr-models:

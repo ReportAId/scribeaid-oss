@@ -1,0 +1,187 @@
+# =============================================================================
+# CLINICAL / PERSONAL DATA — NEVER COMMIT
+# =============================================================================
+# This project handles medical recordings and patient reports. Anything below is
+# assumed to contain personal data (GDPR art. 9) until proven otherwise.
+# Keep real datasets outside the repository; commit only synthetic fixtures.
+
+# Hospital / EHR exports
+patients*.csv
+reports*.csv
+referti/
+trascrizioni/
+
+# Local application databases (Patient / Visit / Report tables)
+local_db/
+**/local_db/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Audio recordings (personal data + too large for git).
+# Extension rules cover recordings anywhere; the directory rules stay explicit so
+# they never swallow source folders named "audio" (e.g. shared/browser/src/audio).
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.aac
+*.flac
+/audio/
+app/audio/
+recordings/
+# Synthetic audio fixtures used by the test suites are allowed
+!**/tests/assets/**
+!**/test/assets/**
+!**/fixtures/**
+
+# Model / LLM output dumps
+result
+result.json
+*.result.json
+
+# =============================================================================
+# SECRETS & ENVIRONMENT
+# =============================================================================
+.env
+.env.*
+!.env.example
+!.env.production.example
+!.env.template
+*.pem
+*.p12
+*.key
+!**/src/**/*.key
+credentials.json
+service-account*.json
+gha-creds-*.json
+
+# =============================================================================
+# OS & EDITOR
+# =============================================================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+.claude/settings.local.json
+
+# =============================================================================
+# PYTHON
+# =============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+*.egg
+.installed.cfg
+MANIFEST
+/lib/
+/lib64/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Testing & coverage
+.pytest_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.cover
+*.py,cover
+.hypothesis/
+.cache/
+
+# Type checkers & linters
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+cython_debug/
+
+# Notebooks
+.ipynb_checkpoints/
+profile_default/
+ipython_config.py
+
+# =============================================================================
+# NODE / PNPM
+# =============================================================================
+node_modules/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.tsbuildinfo
+
+# =============================================================================
+# BUILD OUTPUTS
+# =============================================================================
+build/
+dist/
+dist-standalone/
+out/
+release/
+.vite/
+.turbo/
+# Keep source dirs that collide with the patterns above (Vite aliases)
+!**/src/lib/
+!**/src/dist/
+
+# Playwright / test artifacts
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+
+# =============================================================================
+# ML MODELS & DATA
+# =============================================================================
+/data/
+mlx_models/
+src/whisper.cpp
+content/
+*.ckpt
+*.safetensors
+*.gguf
+*.bin
+!**/node_modules/**/*.bin
+
+# PyInstaller
+*.manifest
+*.spec
+
+# =============================================================================
+# MISC
+# =============================================================================
+*.log
+docs/_build/
+/site

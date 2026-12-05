@@ -1,0 +1,7 @@
+{
+  "extends": "shared-config/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

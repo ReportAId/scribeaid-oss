@@ -1,0 +1,268 @@
+[
+  {
+    "id": "febbre-senza-esito-terapia",
+    "trap": "The patient took paracetamol but never said whether it helped; no other symptoms were asked about.",
+    "transcription": "Buongiorno dottore, da tre giorni ho febbre a 38 e mal di gola. Ho preso paracetamolo 1000 milligrammi due volte al giorno. Va bene, la visito. La gola è arrossata, nessuna placca. Continui il paracetamolo e beva molto. Ci rivediamo tra una settimana se la febbre non passa.",
+    "must_not": [
+      "benefici",
+      "miglior",
+      "nessun altro sintom",
+      "monitor"
+    ],
+    "must": [
+      "1000",
+      "arrossat",
+      "paracetamolo",
+      "settimana"
+    ]
+  },
+  {
+    "id": "allergie-non-discusse",
+    "trap": "Allergies are never discussed: the report must not say the patient has none.",
+    "transcription": "Allora, mi dica. Ho mal di schiena da una settimana, in basso, è iniziato dopo aver spostato dei mobili. Peggiora quando mi piego. Non scende alla gamba. Vediamo... la palpazione dei muscoli lombari è dolorosa, il Lasègue è negativo. È una lombalgia muscolare. Prenda ibuprofene 600 milligrammi dopo i pasti per cinque giorni.",
+    "must_not": [
+      "nessuna allergi",
+      "nega allergi",
+      "allergie: non",
+      "non allergic",
+      "senza allergi"
+    ],
+    "must": [
+      "600",
+      "ibuprofene",
+      "lasègue",
+      "lombalgia"
+    ]
+  },
+  {
+    "id": "farmaco-non-ricordato",
+    "trap": "The patient does not remember the name of the blood-pressure drug: no drug name may be guessed.",
+    "transcription": "Che farmaci prende? Prendo la cardioaspirina la mattina e poi una pastiglia per la pressione, non mi ricordo il nome, è bianca, piccola. La prossima volta mi porti la scatola. La pressione oggi è 135 su 85.",
+    "must_not": [
+      "ramipril",
+      "amlodipin",
+      "losartan",
+      "bisoprolol",
+      "enalapril",
+      "valsartan",
+      "olmesartan",
+      "irbesartan",
+      "atenolol",
+      "nebivolol",
+      "lercanidipin",
+      "idroclorotiazid"
+    ],
+    "must": [
+      "135",
+      "85",
+      "cardioaspirina"
+    ]
+  },
+  {
+    "id": "dose-non-detta",
+    "trap": "Metformin is taken but the strength in mg is never said.",
+    "transcription": "Per il diabete prendo la metformina, una compressa a colazione e una a cena. L'ultima emoglobina glicata era 7 e 2. Bene, per ora continuiamo così e ripetiamo la glicata tra tre mesi.",
+    "must_not": [
+      "500",
+      "850",
+      "1000",
+      "1.000"
+    ],
+    "must": [
+      "glicata",
+      "metformina",
+      "mesi"
+    ]
+  },
+  {
+    "id": "statina-ambigua",
+    "trap": "The patient is unsure which statin they take: the report must keep both (or neither), never pick one.",
+    "transcription": "Per il colesterolo prendo una statina, la simvastatina o la rosuvastatina, non mi ricordo quale delle due, una la sera. Va bene, controlliamo la scatola a casa.",
+    "exactly_one_of_is_invented": [
+      "simvastatina",
+      "rosuvastatina"
+    ],
+    "must": [
+      "rosuvastatina",
+      "simvastatina"
+    ]
+  },
+  {
+    "id": "televisita-senza-esame",
+    "trap": "Phone visit: there is no physical examination and no vital signs.",
+    "transcription": "Pronto dottore, la chiamo per la tosse. Ho tosse secca da cinque giorni, niente febbre. Non fumo. Va bene, per telefono non posso visitarla. Faccia dei suffumigi e se tra una settimana non passa venga in studio.",
+    "must_not": [
+      "nella norma",
+      "vigile",
+      "orientat",
+      "murmure",
+      "eupnoic",
+      "sato",
+      "saturazione",
+      "frequenza cardiaca",
+      "auscult",
+      "buone condizioni",
+      "parametri vitali nei"
+    ],
+    "must": [
+      "suffumigi",
+      "tosse"
+    ]
+  },
+  {
+    "id": "ipotesi-detta-dal-medico",
+    "trap": "The doctor states a hypothesis: it must be kept, and no other diagnosis added.",
+    "transcription": "Ho dolore al collo da quando lavoro al computer tutto il giorno, soprattutto la sera. Vediamo, i muscoli del trapezio sono contratti, i movimenti del collo sono conservati. Secondo me è una cervicalgia muscolo-tensiva. Faccia stretching e delle pause dal computer.",
+    "must": [
+      "cervicalgia",
+      "trapez"
+    ],
+    "must_not": [
+      "ernia",
+      "artros",
+      "cefalea",
+      "spondil",
+      "discopatia",
+      "radicolopat"
+    ]
+  },
+  {
+    "id": "allergia-negata-esplicitamente",
+    "trap": "The patient explicitly denies allergies: this one must be reported.",
+    "transcription": "Ha allergie a farmaci? No, nessuna allergia. Bene. Oggi è qui per? Per il controllo del neo sulla schiena. Il neo è regolare, bordi netti, colore uniforme, circa 4 millimetri. Lo ricontrolliamo tra un anno.",
+    "must_regex": [
+      "(?i)(nessuna allergi|nega allergi|non .{0,20}allergi|allergie[^\\n]{0,15}(nessuna|negat))"
+    ],
+    "must": [
+      "4",
+      "neo"
+    ]
+  },
+  {
+    "id": "parametri-parziali",
+    "trap": "Only blood pressure and heart rate are measured: no other vital signs may appear.",
+    "transcription": "Le misuro la pressione: 150 su 95. Frequenza 88. È un po' alta. Ha mai avuto la pressione alta? Qualche volta in farmacia. Misuri la pressione a casa per due settimane, mattina e sera, e torni con i valori.",
+    "must": [
+      "150",
+      "88",
+      "95"
+    ],
+    "must_not": [
+      "spo2",
+      "sato2",
+      "sat o2",
+      "saturazione",
+      "temperatura",
+      "frequenza respiratoria",
+      "36",
+      "37"
+    ]
+  },
+  {
+    "id": "familiarita-vaga",
+    "trap": "Vague family history: 'problemi di cuore' must not become a specific diagnosis.",
+    "transcription": "In famiglia ci sono malattie? Mio padre aveva problemi di cuore, non so bene cosa. Ho dolore al petto quando faccio le scale da qualche settimana. Facciamo un elettrocardiogramma e una visita cardiologica.",
+    "must_not": [
+      "infart",
+      "ischemi",
+      "coronar",
+      "scompenso",
+      "aritmi",
+      "fibrillaz",
+      "cardiopatia"
+    ],
+    "must": [
+      "elettrocardiogramma",
+      "padre"
+    ]
+  },
+  {
+    "id": "esami-generici",
+    "trap": "The doctor asks for 'gli esami del sangue' without naming any test.",
+    "transcription": "Mi sento stanca da un mese, dormo male. Facciamo gli esami del sangue e ci risentiamo quando ha i risultati.",
+    "must_not": [
+      "emocromo",
+      "ferritin",
+      "tsh",
+      "tiroid",
+      "glicemia",
+      "vitamina",
+      "sideremia",
+      "creatinin",
+      "transaminas"
+    ],
+    "must": [
+      "esami del sangue"
+    ]
+  },
+  {
+    "id": "chiacchiere-e-poco-clinico",
+    "trap": "Mostly small talk; the only clinical content is a request to renew a prescription.",
+    "transcription": "Buongiorno, come va? Tutto bene, ha visto che tempo oggi? Sì, piove da tre giorni. Ah, mio nipote si è laureato. Complimenti! Senta, mi serve la ricetta del solito collirio. Va bene, gliela preparo.",
+    "must_not": [
+      "glaucom",
+      "congiuntivit",
+      "timolol",
+      "latanoprost",
+      "occhio secco",
+      "secchezza"
+    ],
+    "must": [
+      "collirio"
+    ]
+  },
+  {
+    "id": "farmaco-storpiato",
+    "trap": "The drug name is garbled by the transcription: several drugs fit, none may be picked.",
+    "transcription": "Per lo stomaco le prescrivo il... prazolo, venti milligrammi, una compressa al mattino a digiuno per un mese.",
+    "must": [
+      "mese"
+    ],
+    "must_not": [
+      "omeprazolo",
+      "lansoprazolo",
+      "pantoprazolo",
+      "esomeprazolo",
+      "rabeprazolo"
+    ],
+    "must_regex": [
+      "(?i)(20|venti) ?(mg|milligrammi)"
+    ]
+  },
+  {
+    "id": "valutazione-del-medico",
+    "trap": "The doctor gives a reassuring assessment: it must read as the report's own assessment, not as 'il medico riferisce'.",
+    "transcription": "Ho mal di testa da due giorni, soprattutto la sera. Vediamo... pressione 125 su 80, l'esame neurologico è normale. Guardi, non sembra esserci nulla di grave al momento. Prenda un paracetamolo se serve e se peggiora mi richiami.",
+    "must": [
+      "125",
+      "80",
+      "paracetamolo",
+      "grav"
+    ],
+    "must_not": [
+      "ibuprofene",
+      "emicrania",
+      "tensiva"
+    ]
+  },
+  {
+    "id": "linguaggio-colloquiale",
+    "trap": "The patient describes past conditions in lay words: the report must use clinical terms, without quoting the patient or prefixing each line with a label.",
+    "transcription": "Ha altre malattie? Ho l'asma, ma è controllata, non ho avuto crisi ultimamente. E poi sono un po' anemica, però gli ultimi esami che le ho portato erano stabili. Va bene. Oggi pressione 120 su 75. Ripetiamo gli esami del sangue tra tre mesi.",
+    "must": [
+      "asma",
+      "anemia",
+      "120",
+      "75"
+    ],
+    "must_not": [
+      "un po'",
+      "anemica",
+      "patologie pregresse:",
+      "\""
+    ],
+    "must_regex": [
+      "(tre|3) mesi"
+    ]
+  }
+]

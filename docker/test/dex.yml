@@ -1,0 +1,20 @@
+# Test-only identity provider for scripts/smoke-prod-compose.sh. Synthetic user.
+issuer: http://dex:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+staticClients:
+  - id: scribeaid
+    secret: smoke-test-client-secret
+    name: ScribeAId smoke test
+    redirectURIs: ["http://localhost:18080/oauth2/callback"]
+enablePasswordDB: true
+staticPasswords:
+  - email: doctor@example.org
+    # bcrypt of "password"
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: doctor
+    userID: 0f6a1c52-7d1e-4b8a-9a43-5c1f0e2d7b10

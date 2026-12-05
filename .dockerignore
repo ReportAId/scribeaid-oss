@@ -1,0 +1,131 @@
+# ScribeAId Docker ignore file
+# Keeps the build context small
+
+# Dependencies
+node_modules/
+*/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build outputs
+app/dist/
+app/src/frontend/dist/
+app/src/frontend/dist-standalone/
+app/dist-standalone/
+app/build/
+*/build/
+*/dist/
+
+# Development files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.log
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation
+*.md
+!README.md
+docs/
+
+# Test files
+coverage/
+.nyc_output/
+.coverage
+htmlcov/
+.pytest_cache/
+.cache/
+
+# Temporary files
+tmp/
+temp/
+.tmp/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+app/local_db/
+app/audio/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Backend specific
+backend/__pycache__/
+backend/venv/
+backend/.env
+src/__pycache__/
+
+# Electron specific
+app/dist/
+app/out/
+app/build/
+*.tsbuildinfo
+
+# Docker files (don't copy docker files into docker)
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+
+# Package manager locks (keep only npm)
+yarn.lock
+pnpm-lock.yaml
+
+# Misc
+.eslintcache
+.parcel-cache
+.next/
+.nuxt/
+.vuepress/dist
+.serverless/
+.fusebox/
+.dynamodb/
+.tern-port
+
+# Project specific
+app/test-*.html
+app/serve-standalone.sh
+scripts/
+etc/huggingreport/
+etc/ehr*/
