@@ -33,7 +33,7 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.69.0",
-    "markdown-to-jsx": "^9.10.2",
+    "markdown-to-jsx": "^9.11.0",
     "radash": "^12.1.1",
     "react": "^19.2.8",
     "react-day-picker": "10.0.2",
