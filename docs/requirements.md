@@ -57,11 +57,10 @@ Speed, as transcription time divided by audio duration (lower is faster), one mo
 Whisper processes audio in 30-second windows, so a 5-second chunk costs almost as much as 30
 seconds of audio. Long recordings run at 0.4–0.5× their duration, in line with the 0.5–0.7× on a
 4-core CPU on the [model card](https://huggingface.co/ReportAId/medwhisper-large-v3-ita). The live
-view, however, sends a 5-second chunk every 5 seconds per visit, and on our test machine each one
-took 7.6–9.8 s: **one CPU model could not keep up with even one live visit**. A second model
-adds capacity only if there are spare cores (two parallel chunks took 12.9 s each with 2 models).
-Use CPU for low volumes where the transcript may lag behind the visit, and re-measure on your
-server (x86 with AVX-512 can be considerably faster); for live use at any scale, use a GPU.
+view sends a 5-second chunk every 5 seconds per visit; here each one took 7.6–9.8 s, so the live
+transcript lagged behind the visit. A second model helps only with spare cores (two parallel
+chunks took 12.9 s each with 2 models). These numbers are for this model in float32 on this
+machine: re-measure on your server.
 
 ### On GPU
 
